@@ -13,6 +13,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -118,7 +119,6 @@ fun MainScreen() {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            // Top / Middle preview card
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -174,42 +174,47 @@ fun MainScreen() {
                         )
                         Spacer(modifier = Modifier.height(16.dp))
 
-                        // Dynamic Island pill preview
                         Row(
                             modifier = Modifier
-                                .width(196.dp)
-                                .height(34.dp)
+                                .width(156.dp)
+                                .height(30.dp)
                                 .clip(RoundedCornerShape(999.dp))
-                                .background(Color(0xFF101116))
-                                .padding(horizontal = 14.dp),
+                                .background(Color.Black)
+                                .border(1.dp, Color(0xFF2A2A2E), RoundedCornerShape(999.dp))
+                                .padding(horizontal = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text(
                                 text = previewMem,
                                 color = Color.White,
-                                fontSize = 11.sp,
+                                fontSize = 10.sp,
                                 fontWeight = FontWeight.Medium
                             )
                             Text(
                                 text = previewSpeed,
                                 color = Color(0xFF80CBC4),
-                                fontSize = 11.sp,
+                                fontSize = 10.sp,
                                 fontWeight = FontWeight.Medium
                             )
                         }
 
                         Spacer(modifier = Modifier.height(16.dp))
                         Text(
-                            if (isRunning) "Островок активен по центру сверху" else "Островок выключен",
+                            if (isRunning) "Островок активен • Нажмите на него для меню" else "Островок выключен",
                             style = MaterialTheme.typography.bodyMedium,
                             color = if (isRunning) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            "Долгое нажатие меняет ОЗУ/ПЗУ • Прячется при музыке",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
             }
 
-            // Bottom medium-sized On/Off button
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -300,6 +305,8 @@ fun SettingsBottomSheet(
     var offsetX by remember { mutableIntStateOf(Prefs.getOffsetXDp(context)) }
     var intervalMs by remember { mutableLongStateOf(Prefs.getUpdateIntervalMs(context)) }
     var pauseScreenOff by remember { mutableStateOf(Prefs.getPauseScreenOff(context)) }
+    var hideOnMusic by remember { mutableStateOf(Prefs.getHideOnMusic(context)) }
+    var showCharging by remember { mutableStateOf(Prefs.getShowCharging(context)) }
     var memoryMode by remember { mutableStateOf(Prefs.getMemoryMode(context)) }
 
     ModalBottomSheet(onDismissRequest = onDismiss) {
@@ -324,6 +331,8 @@ fun SettingsBottomSheet(
                     offsetX = Prefs.getOffsetXDp(context)
                     intervalMs = Prefs.getUpdateIntervalMs(context)
                     pauseScreenOff = Prefs.getPauseScreenOff(context)
+                    hideOnMusic = Prefs.getHideOnMusic(context)
+                    showCharging = Prefs.getShowCharging(context)
                     memoryMode = Prefs.getMemoryMode(context)
                     onSettingsChanged()
                 }) {
@@ -333,7 +342,6 @@ fun SettingsBottomSheet(
                 }
             }
 
-            // Memory type
             Text("Отображение памяти", style = MaterialTheme.typography.labelLarge)
             SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                 val modes = listOf(
@@ -356,7 +364,6 @@ fun SettingsBottomSheet(
                 }
             }
 
-            // Update interval
             Text("Частота обновления (экономия батареи)", style = MaterialTheme.typography.labelLarge)
             SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                 val intervals = listOf(1000L to "1с", 2000L to "2с", 3000L to "3с", 5000L to "5с")
@@ -375,7 +382,52 @@ fun SettingsBottomSheet(
                 }
             }
 
-            // Screen off pause
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Скрывать при музыке", style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        "Исчезает с пружинкой, пока играет музыка",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Switch(
+                    checked = hideOnMusic,
+                    onCheckedChange = {
+                        hideOnMusic = it
+                        Prefs.setHideOnMusic(context, it)
+                        onSettingsChanged()
+                    }
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Значок зарядки ⚡", style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        "Показывать молнию при подключении кабеля",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Switch(
+                    checked = showCharging,
+                    onCheckedChange = {
+                        showCharging = it
+                        Prefs.setShowCharging(context, it)
+                        onSettingsChanged()
+                    }
+                )
+            }
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -399,7 +451,6 @@ fun SettingsBottomSheet(
                 )
             }
 
-            // Dimensions & Position
             Text("Ширина островка: $widthDp dp", style = MaterialTheme.typography.labelMedium)
             Slider(
                 value = widthDp.toFloat(),
@@ -408,7 +459,7 @@ fun SettingsBottomSheet(
                     Prefs.setWidthDp(context, widthDp)
                     onSettingsChanged()
                 },
-                valueRange = 140f..280f
+                valueRange = 120f..260f
             )
 
             Text("Высота островка: $heightDp dp", style = MaterialTheme.typography.labelMedium)
@@ -419,7 +470,7 @@ fun SettingsBottomSheet(
                     Prefs.setHeightDp(context, heightDp)
                     onSettingsChanged()
                 },
-                valueRange = 24f..48f
+                valueRange = 22f..44f
             )
 
             Text("Отступ сверху (Y): $offsetY dp", style = MaterialTheme.typography.labelMedium)

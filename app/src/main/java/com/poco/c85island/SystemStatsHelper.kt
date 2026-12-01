@@ -2,7 +2,10 @@ package com.poco.c85island
 
 import android.app.ActivityManager
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.net.TrafficStats
+import android.os.BatteryManager
 import android.os.Environment
 import android.os.StatFs
 import android.os.SystemClock
@@ -10,12 +13,27 @@ import java.util.Locale
 
 object SystemStatsHelper {
 
+    data class BatteryState(
+        val percent: Int,
+        val isCharging: Boolean,
+        val tempC: Float
+    )
+
     fun getFreeRamString(context: Context): String {
         val am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
         val mi = ActivityManager.MemoryInfo()
         am.getMemoryInfo(mi)
         val availGb = mi.availMem / (1024.0 * 1024.0 * 1024.0)
         return String.format(Locale.US, "%.1f ГБ", availGb)
+    }
+
+    fun getRamDetailedString(context: Context): String {
+        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        val mi = ActivityManager.MemoryInfo()
+        am.getMemoryInfo(mi)
+        val availGb = mi.availMem / (1024.0 * 1024.0 * 1024.0)
+        val totalGb = mi.totalMem / (1024.0 * 1024.0 * 1024.0)
+        return String.format(Locale.US, "%.1f / %.1f ГБ", availGb, totalGb)
     }
 
     fun getFreeStorageString(): String {
@@ -27,9 +45,21 @@ object SystemStatsHelper {
     fun getMemoryDisplay(context: Context, mode: String): String {
         return when (mode) {
             Prefs.MODE_STORAGE -> "ПЗУ ${getFreeStorageString()}"
-            Prefs.MODE_BOTH -> "${getFreeRamString(context)} / ${getFreeStorageString()}"
+            Prefs.MODE_BOTH -> "${getFreeRamString(context)}/${getFreeStorageString()}"
             else -> "ОЗУ ${getFreeRamString(context)}"
         }
+    }
+
+    fun getBatteryState(context: Context): BatteryState {
+        val intent = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        val level = intent?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+        val scale = intent?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100
+        val pct = if (level >= 0 && scale > 0) (level * 100) / scale else 0
+        val status = intent?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
+        val charging = status == BatteryManager.BATTERY_STATUS_CHARGING ||
+            status == BatteryManager.BATTERY_STATUS_FULL
+        val tempTenths = intent?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) ?: 0
+        return BatteryState(pct, charging, tempTenths / 10f)
     }
 
     class NetworkSpeedMeter {

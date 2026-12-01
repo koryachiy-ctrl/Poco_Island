@@ -12,10 +12,6 @@ object Prefs {
     private fun prefs(context: Context) =
         context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
 
-    var isEnabled: Boolean
-        get() = prefs_cache?.getBoolean("enabled", false) ?: false
-        set(value) {}
-
     fun getEnabled(context: Context): Boolean =
         prefs(context).getBoolean("enabled", false)
 
@@ -37,6 +33,20 @@ object Prefs {
         prefs(context).edit().putBoolean("pause_screen_off", value).apply()
     }
 
+    fun getHideOnMusic(context: Context): Boolean =
+        prefs(context).getBoolean("hide_on_music", true)
+
+    fun setHideOnMusic(context: Context, value: Boolean) {
+        prefs(context).edit().putBoolean("hide_on_music", value).apply()
+    }
+
+    fun getShowCharging(context: Context): Boolean =
+        prefs(context).getBoolean("show_charging", true)
+
+    fun setShowCharging(context: Context, value: Boolean) {
+        prefs(context).edit().putBoolean("show_charging", value).apply()
+    }
+
     fun getMemoryMode(context: Context): String =
         prefs(context).getString("memory_mode", MODE_RAM) ?: MODE_RAM
 
@@ -44,23 +54,23 @@ object Prefs {
         prefs(context).edit().putString("memory_mode", value).apply()
     }
 
-    // Calibrated defaults for Poco C85 (6.9", 1600x720, Dot Drop notch at top center)
+    // Calibrated for POCO C85 (6.9", 1600x720) so it stays centered without overlapping Bluetooth/VPN/Signal icons
     fun getWidthDp(context: Context): Int =
-        prefs(context).getInt("width_dp", 196)
+        prefs(context).getInt("width_dp", 152)
 
     fun setWidthDp(context: Context, value: Int) {
         prefs(context).edit().putInt("width_dp", value).apply()
     }
 
     fun getHeightDp(context: Context): Int =
-        prefs(context).getInt("height_dp", 32)
+        prefs(context).getInt("height_dp", 28)
 
     fun setHeightDp(context: Context, value: Int) {
         prefs(context).edit().putInt("height_dp", value).apply()
     }
 
     fun getOffsetYDp(context: Context): Int =
-        prefs(context).getInt("offset_y_dp", 6)
+        prefs(context).getInt("offset_y_dp", 4)
 
     fun setOffsetYDp(context: Context, value: Int) {
         prefs(context).edit().putInt("offset_y_dp", value).apply()
@@ -73,25 +83,17 @@ object Prefs {
         prefs(context).edit().putInt("offset_x_dp", value).apply()
     }
 
-    fun getAlpha(context: Context): Int =
-        prefs(context).getInt("alpha", 238)
-
-    fun setAlpha(context: Context, value: Int) {
-        prefs(context).edit().putInt("alpha", value).apply()
-    }
-
     fun resetPocoC85Defaults(context: Context) {
         prefs(context).edit()
-            .putInt("width_dp", 196)
-            .putInt("height_dp", 32)
-            .putInt("offset_y_dp", 6)
+            .putInt("width_dp", 152)
+            .putInt("height_dp", 28)
+            .putInt("offset_y_dp", 4)
             .putInt("offset_x_dp", 0)
-            .putInt("alpha", 238)
             .putLong("interval_ms", 2000L)
             .putBoolean("pause_screen_off", true)
+            .putBoolean("hide_on_music", true)
+            .putBoolean("show_charging", true)
             .putString("memory_mode", MODE_RAM)
             .apply()
     }
-
-    private var prefs_cache: android.content.SharedPreferences? = null
 }
