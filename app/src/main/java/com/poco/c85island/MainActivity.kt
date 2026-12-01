@@ -93,7 +93,7 @@ fun MainScreen() {
                     Column {
                         Text("C85 Island", fontWeight = FontWeight.SemiBold)
                         Text(
-                            "POCO C85 • 6.9" 1600×720",
+                            "POCO C85 • 6.9″ 1600×720",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
