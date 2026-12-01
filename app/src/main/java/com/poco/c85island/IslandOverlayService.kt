@@ -51,8 +51,7 @@ class IslandOverlayService : Service() {
 
     private var torchPill: TextView? = null
     private var torchLabel: TextView? = null
-    private var ecoPill: TextView? = null
-    private var ecoLabel: TextView? = null
+
     private var weatherTempTv: TextView? = null
     private var weatherDescTv: TextView? = null
     private var statsFooterText: TextView? = null
@@ -88,8 +87,7 @@ class IslandOverlayService : Service() {
                     updateStats()
                 }
             }
-            val interval = if (Prefs.getEcoMode(this@IslandOverlayService)) 5000L
-            else Prefs.getUpdateIntervalMs(this@IslandOverlayService)
+            val interval = Prefs.getUpdateIntervalMs(this@IslandOverlayService)
             handler.postDelayed(this, interval)
         }
     }
@@ -142,8 +140,7 @@ class IslandOverlayService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_UPDATE_SETTINGS) {
             applyLayoutSettings()
-            updateEcoUi()
-            refreshWeatherCard(force = true)
+                refreshWeatherCard(force = true)
             handler.removeCallbacks(updateRunnable)
             handler.post(updateRunnable)
         }
@@ -295,8 +292,7 @@ class IslandOverlayService : Service() {
         }
 
         val wDesc = TextView(this).apply {
-            text = "${Prefs.getCity(this@IslandOverlayService)} • Загрузка...
-Нажмите для Яндекс Погоды ↗"
+            text = "${Prefs.getCity(this@IslandOverlayService)} • Загрузка...\nНажмите для Яндекс Погоды ↗"
             setTextColor(Color.parseColor("#C5D1E6"))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
@@ -330,30 +326,7 @@ class IslandOverlayService : Service() {
         row1.addView(tLabel)
         row1.setOnClickListener { toggleTorch() }
 
-        // Row 2: Yellow pill (Энергосбережение) + label
-        val row2 = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, 0, 0, dpToPx(10))
-        }
-        val ePill = TextView(this).apply {
-            text = "⚡"
-            gravity = Gravity.CENTER
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
-            background = createPillColor("#FFEB3B")
-            layoutParams = LinearLayout.LayoutParams(dpToPx(72), dpToPx(34))
-        }
-        val eLabel = TextView(this).apply {
-            text = "Энергосбережение: Выкл"
-            setTextColor(Color.parseColor("#D8D8E0"))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            setPadding(dpToPx(14), 0, 0, 0)
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        }
-        row2.addView(ePill)
-        row2.addView(eLabel)
-        row2.setOnClickListener { toggleEcoMode() }
+
 
         // Bottom row: compact stats on left + Gear icon on bottom-right
         val bottomRow = LinearLayout(this).apply {
@@ -384,7 +357,6 @@ class IslandOverlayService : Service() {
 
         expanded.addView(weatherCard)
         expanded.addView(row1)
-        expanded.addView(row2)
         expanded.addView(bottomRow)
 
         root.addView(compact)
@@ -412,15 +384,12 @@ class IslandOverlayService : Service() {
         speedText = spdView
         torchPill = tPill
         torchLabel = tLabel
-        ecoPill = ePill
-        ecoLabel = eLabel
         weatherTempTv = wTemp
         weatherDescTv = wDesc
         statsFooterText = footerStats
         layoutParams = params
 
         updateTorchUi()
-        updateEcoUi()
         windowManager.addView(root, params)
     }
 
@@ -428,8 +397,7 @@ class IslandOverlayService : Service() {
         WeatherHelper.fetchWeather(this, force) { info ->
             if (info != null) {
                 weatherTempTv?.text = "${info.emoji} ${info.tempC}°"
-                weatherDescTv?.text = "${info.city} • ${info.conditionText}, ${info.windMs} м/с
-Открыть Яндекс Погоду ↗"
+                weatherDescTv?.text = "${info.city} • ${info.conditionText}, ${info.windMs} м/с\nОткрыть Яндекс Погоду ↗"
             }
         }
     }
@@ -605,7 +573,6 @@ class IslandOverlayService : Service() {
     private fun toggleEcoMode() {
         val newEco = !Prefs.getEcoMode(this)
         Prefs.setEcoMode(this, newEco)
-        updateEcoUi()
         handler.removeCallbacks(updateRunnable)
         handler.post(updateRunnable)
     }
@@ -613,12 +580,6 @@ class IslandOverlayService : Service() {
     private fun updateTorchUi() {
         torchPill?.background = createPillColor(if (isSystemTorchOn) "#FF9800" else "#3A2B18")
         torchLabel?.text = if (isSystemTorchOn) "Фонарик: Вкл" else "Фонарик: Выкл"
-    }
-
-    private fun updateEcoUi() {
-        val eco = Prefs.getEcoMode(this)
-        ecoPill?.background = createPillColor(if (eco) "#FFEB3B" else "#383518")
-        ecoLabel?.text = if (eco) "Энергосбережение: Вкл (5с)" else "Энергосбережение: Выкл"
     }
 
     private fun applyLayoutSettings() {
