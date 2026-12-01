@@ -71,7 +71,7 @@ fun MainScreen() {
     var showSettings by remember { mutableStateOf(false) }
 
     var previewMem by remember { mutableStateOf(SystemStatsHelper.getMemoryDisplay(context, Prefs.getMemoryMode(context))) }
-    var previewSpeed by remember { mutableStateOf("↓0К") }
+    var previewSpeed by remember { mutableStateOf("0 КБ/с") }
     val speedMeter = remember { SystemStatsHelper.NetworkSpeedMeter() }
 
     val notifLauncher = rememberLauncherForActivityResult(
@@ -82,7 +82,7 @@ fun MainScreen() {
         while (true) {
             hasOverlayPerm = Settings.canDrawOverlays(context)
             previewMem = SystemStatsHelper.getMemoryDisplay(context, Prefs.getMemoryMode(context))
-            previewSpeed = "↓${speedMeter.sampleFormatted()}"
+            previewSpeed = speedMeter.sampleFormatted()
             delay(2000L)
         }
     }
@@ -176,7 +176,7 @@ fun MainScreen() {
 
                         Row(
                             modifier = Modifier
-                                .width(142.dp)
+                                .width(156.dp)
                                 .height(28.dp)
                                 .clip(RoundedCornerShape(999.dp))
                                 .background(Color.Black)
@@ -188,14 +188,14 @@ fun MainScreen() {
                             Text(
                                 text = previewMem,
                                 color = Color.White,
-                                fontSize = 9.5.sp,
-                                fontWeight = FontWeight.Medium
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Bold
                             )
                             Text(
                                 text = previewSpeed,
                                 color = Color(0xFF80CBC4),
-                                fontSize = 9.5.sp,
-                                fontWeight = FontWeight.Medium
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Bold
                             )
                         }
 
@@ -308,6 +308,7 @@ fun SettingsBottomSheet(
     var autoHideBusy by remember { mutableStateOf(Prefs.getAutoHideBusy(context)) }
     var showCharging by remember { mutableStateOf(Prefs.getShowCharging(context)) }
     var memoryMode by remember { mutableStateOf(Prefs.getMemoryMode(context)) }
+    var city by remember { mutableStateOf(Prefs.getCity(context)) }
 
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
@@ -341,6 +342,22 @@ fun SettingsBottomSheet(
                     Text("Сброс C85")
                 }
             }
+
+            OutlinedTextField(
+                value = city,
+                onValueChange = {
+                    city = it
+                    Prefs.setCity(context, it)
+                },
+                label = { Text("Город для плашки погоды") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+                trailingIcon = {
+                    TextButton(onClick = { onSettingsChanged() }) {
+                        Text("ОК")
+                    }
+                }
+            )
 
             Text("Отображение памяти", style = MaterialTheme.typography.labelLarge)
             SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {

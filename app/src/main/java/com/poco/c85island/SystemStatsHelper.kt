@@ -24,7 +24,7 @@ object SystemStatsHelper {
         val mi = ActivityManager.MemoryInfo()
         am.getMemoryInfo(mi)
         val availGb = mi.availMem / (1024.0 * 1024.0 * 1024.0)
-        return String.format(Locale.US, "%.1fГ", availGb)
+        return String.format(Locale.US, "%.1f ГБ", availGb)
     }
 
     fun getRamDetailedString(context: Context): String {
@@ -39,13 +39,13 @@ object SystemStatsHelper {
     fun getFreeStorageString(): String {
         val stat = StatFs(Environment.getDataDirectory().path)
         val availGb = stat.availableBytes / (1024.0 * 1024.0 * 1024.0)
-        return String.format(Locale.US, "%.0fГ", availGb)
+        return String.format(Locale.US, "%.0f ГБ", availGb)
     }
 
     fun getMemoryDisplay(context: Context, mode: String): String {
         return when (mode) {
             Prefs.MODE_STORAGE -> "ПЗУ ${getFreeStorageString()}"
-            Prefs.MODE_BOTH -> "${getFreeRamString(context)}/${getFreeStorageString()}"
+            Prefs.MODE_BOTH -> "${getFreeRamString(context)} / ${getFreeStorageString()}"
             else -> "ОЗУ ${getFreeRamString(context)}"
         }
     }
@@ -79,7 +79,7 @@ object SystemStatsHelper {
             val tx = TrafficStats.getTotalTxBytes()
 
             if (rx == TrafficStats.UNSUPPORTED.toLong() || tx == TrafficStats.UNSUPPORTED.toLong()) {
-                return "0 К/с"
+                return "0 КБ/с"
             }
 
             val dtMs = (now - lastTimeMs).coerceAtLeast(1L)
@@ -96,9 +96,9 @@ object SystemStatsHelper {
 
         private fun formatSpeed(bps: Double): String {
             return when {
-                bps >= 1024.0 * 1024.0 -> String.format(Locale.US, "%.1fМ", bps / (1024.0 * 1024.0))
-                bps >= 1024.0 -> String.format(Locale.US, "%.0fК", bps / 1024.0)
-                else -> String.format(Locale.US, "%.0fБ", bps)
+                bps >= 1024.0 * 1024.0 -> String.format(Locale.US, "%.1f МБ/с", bps / (1024.0 * 1024.0))
+                bps >= 1024.0 -> String.format(Locale.US, "%.0f КБ/с", bps / 1024.0)
+                else -> String.format(Locale.US, "%.0f Б/с", bps)
             }
         }
     }

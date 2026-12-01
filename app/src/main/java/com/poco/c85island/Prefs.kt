@@ -61,10 +61,15 @@ object Prefs {
         prefs(context).edit().putString("memory_mode", value).apply()
     }
 
-    // 142dp width fits cleanly over the center Dot Drop notch on POCO C85 (360dp / 720px wide)
-    // leaving Bluetooth, VPN, and mobile network icons uncovered on the right.
+    fun getCity(context: Context): String =
+        prefs(context).getString("weather_city", "Киров") ?: "Киров"
+
+    fun setCity(context: Context, city: String) {
+        prefs(context).edit().putString("weather_city", city.ifBlank { "Киров" }).apply()
+    }
+
     fun getWidthDp(context: Context): Int =
-        prefs(context).getInt("width_dp", 142)
+        prefs(context).getInt("width_dp", 156)
 
     fun setWidthDp(context: Context, value: Int) {
         prefs(context).edit().putInt("width_dp", value).apply()
@@ -93,7 +98,7 @@ object Prefs {
 
     fun resetPocoC85Defaults(context: Context) {
         prefs(context).edit()
-            .putInt("width_dp", 142)
+            .putInt("width_dp", 156)
             .putInt("height_dp", 28)
             .putInt("offset_y_dp", 4)
             .putInt("offset_x_dp", 0)

@@ -53,6 +53,8 @@ class IslandOverlayService : Service() {
     private var torchLabel: TextView? = null
     private var ecoPill: TextView? = null
     private var ecoLabel: TextView? = null
+    private var weatherTempTv: TextView? = null
+    private var weatherDescTv: TextView? = null
     private var statsFooterText: TextView? = null
 
     private var layoutParams: WindowManager.LayoutParams? = null
@@ -141,6 +143,7 @@ class IslandOverlayService : Service() {
         if (intent?.action == ACTION_UPDATE_SETTINGS) {
             applyLayoutSettings()
             updateEcoUi()
+            refreshWeatherCard(force = true)
             handler.removeCallbacks(updateRunnable)
             handler.post(updateRunnable)
         }
@@ -183,6 +186,15 @@ class IslandOverlayService : Service() {
         }
     }
 
+    private fun createWeatherCardBackground(): GradientDrawable {
+        return GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = dpToPx(18).toFloat()
+            setColor(Color.parseColor("#131926"))
+            setStroke(dpToPx(1), Color.parseColor("#27334A"))
+        }
+    }
+
     private fun createPillColor(hex: String): GradientDrawable {
         return GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
@@ -205,7 +217,7 @@ class IslandOverlayService : Service() {
             }
         }
 
-        // 1. Compact Pill Row
+        // 1. Compact Pill Row (BOLD text: "ОЗУ X.X ГБ" and "X КБ/с")
         val compact = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -218,8 +230,8 @@ class IslandOverlayService : Service() {
 
         val memView = TextView(this).apply {
             setTextColor(Color.WHITE)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f)
-            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 9f)
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             maxLines = 1
         }
 
@@ -228,8 +240,8 @@ class IslandOverlayService : Service() {
 
         val spdView = TextView(this).apply {
             setTextColor(Color.parseColor("#80CBC4"))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f)
-            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 9f)
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             maxLines = 1
         }
 
@@ -245,7 +257,7 @@ class IslandOverlayService : Service() {
             true
         }
 
-        // 2. Expanded Menu matching the sketch (2 colored pills on left + labels on right + gear bottom-right)
+        // 2. Expanded Menu (positioned lower, big Weather card + Orange & Yellow pills + Gear)
         val expanded = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dpToPx(16), dpToPx(16), dpToPx(16), dpToPx(12))
@@ -255,6 +267,43 @@ class IslandOverlayService : Service() {
                 FrameLayout.LayoutParams.WRAP_CONTENT
             )
         }
+
+        // Big Weather Card (taps open Yandex Weather app)
+        val weatherCard = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = createWeatherCardBackground()
+            setPadding(dpToPx(14), dpToPx(12), dpToPx(14), dpToPx(12))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                bottomMargin = dpToPx(14)
+            }
+            setOnClickListener {
+                collapseMenuImmediate()
+                WeatherHelper.openYandexWeather(this@IslandOverlayService)
+            }
+        }
+
+        val wTemp = TextView(this).apply {
+            text = "🌤 --°"
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f)
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            setPadding(0, 0, dpToPx(12), 0)
+        }
+
+        val wDesc = TextView(this).apply {
+            text = "${Prefs.getCity(this@IslandOverlayService)} • Загрузка...
+Нажмите для Яндекс Погоды ↗"
+            setTextColor(Color.parseColor("#C5D1E6"))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+
+        weatherCard.addView(wTemp)
+        weatherCard.addView(wDesc)
 
         // Row 1: Orange pill (Фонарик) + label
         val row1 = LinearLayout(this).apply {
@@ -273,7 +322,7 @@ class IslandOverlayService : Service() {
             text = "Фонарик: Выкл"
             setTextColor(Color.parseColor("#D8D8E0"))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             setPadding(dpToPx(14), 0, 0, 0)
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
@@ -298,7 +347,7 @@ class IslandOverlayService : Service() {
             text = "Энергосбережение: Выкл"
             setTextColor(Color.parseColor("#D8D8E0"))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             setPadding(dpToPx(14), 0, 0, 0)
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
@@ -314,6 +363,7 @@ class IslandOverlayService : Service() {
         val footerStats = TextView(this).apply {
             setTextColor(Color.parseColor("#8E8E98"))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
         val gearBtn = TextView(this).apply {
@@ -332,6 +382,7 @@ class IslandOverlayService : Service() {
         bottomRow.addView(footerStats)
         bottomRow.addView(gearBtn)
 
+        expanded.addView(weatherCard)
         expanded.addView(row1)
         expanded.addView(row2)
         expanded.addView(bottomRow)
@@ -363,12 +414,24 @@ class IslandOverlayService : Service() {
         torchLabel = tLabel
         ecoPill = ePill
         ecoLabel = eLabel
+        weatherTempTv = wTemp
+        weatherDescTv = wDesc
         statsFooterText = footerStats
         layoutParams = params
 
         updateTorchUi()
         updateEcoUi()
         windowManager.addView(root, params)
+    }
+
+    private fun refreshWeatherCard(force: Boolean = false) {
+        WeatherHelper.fetchWeather(this, force) { info ->
+            if (info != null) {
+                weatherTempTv?.text = "${info.emoji} ${info.tempC}°"
+                weatherDescTv?.text = "${info.city} • ${info.conditionText}, ${info.windMs} м/с
+Открыть Яндекс Погоду ↗"
+            }
+        }
     }
 
     private fun expandMenu() {
@@ -380,10 +443,10 @@ class IslandOverlayService : Service() {
         expandedCol?.visibility = View.VISIBLE
         root.background = createCardBackground(dpToPx(26).toFloat())
 
-        params.width = dpToPx(296)
+        params.width = dpToPx(308)
         params.height = WindowManager.LayoutParams.WRAP_CONTENT
-        // Drop the expanded menu slightly lower below the status bar
-        params.y = dpToPx(Prefs.getOffsetYDp(this) + 32)
+        // Positioned noticeably lower below the status bar
+        params.y = dpToPx(Prefs.getOffsetYDp(this) + 52)
         params.flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
             WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
             WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH or
@@ -395,8 +458,9 @@ class IslandOverlayService : Service() {
         } catch (_: Exception) {}
 
         updateStats()
+        refreshWeatherCard(force = false)
 
-        root.pivotX = dpToPx(148).toFloat()
+        root.pivotX = dpToPx(154).toFloat()
         root.pivotY = 0f
         root.scaleX = 0.65f
         root.scaleY = 0.45f
@@ -565,7 +629,7 @@ class IslandOverlayService : Service() {
             params.height = dpToPx(Prefs.getHeightDp(this))
             params.y = dpToPx(Prefs.getOffsetYDp(this))
         } else {
-            params.y = dpToPx(Prefs.getOffsetYDp(this) + 32)
+            params.y = dpToPx(Prefs.getOffsetYDp(this) + 52)
         }
         params.x = dpToPx(Prefs.getOffsetXDp(this))
         try {
@@ -578,8 +642,8 @@ class IslandOverlayService : Service() {
         val memStr = SystemStatsHelper.getMemoryDisplay(this, memMode)
         val speedSample = speedMeter.sampleFormatted()
         val bat = SystemStatsHelper.getBatteryState(this)
-        val chargeTag = if (Prefs.getShowCharging(this) && bat.isCharging) "⚡" else ""
-        val spdStr = "↓$speedSample$chargeTag"
+        val chargeTag = if (Prefs.getShowCharging(this) && bat.isCharging) " ⚡" else ""
+        val spdStr = "$speedSample$chargeTag"
 
         if (memStr != lastMemStr) {
             memoryText?.text = memStr
