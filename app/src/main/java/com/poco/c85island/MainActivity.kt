@@ -71,7 +71,7 @@ fun MainScreen() {
     var showSettings by remember { mutableStateOf(false) }
 
     var previewMem by remember { mutableStateOf(SystemStatsHelper.getMemoryDisplay(context, Prefs.getMemoryMode(context))) }
-    var previewSpeed by remember { mutableStateOf("↓ 0 КБ/с") }
+    var previewSpeed by remember { mutableStateOf("↓0К") }
     val speedMeter = remember { SystemStatsHelper.NetworkSpeedMeter() }
 
     val notifLauncher = rememberLauncherForActivityResult(
@@ -82,7 +82,7 @@ fun MainScreen() {
         while (true) {
             hasOverlayPerm = Settings.canDrawOverlays(context)
             previewMem = SystemStatsHelper.getMemoryDisplay(context, Prefs.getMemoryMode(context))
-            previewSpeed = "↓ ${speedMeter.sampleFormatted()}"
+            previewSpeed = "↓${speedMeter.sampleFormatted()}"
             delay(2000L)
         }
     }
@@ -176,25 +176,25 @@ fun MainScreen() {
 
                         Row(
                             modifier = Modifier
-                                .width(156.dp)
-                                .height(30.dp)
+                                .width(142.dp)
+                                .height(28.dp)
                                 .clip(RoundedCornerShape(999.dp))
                                 .background(Color.Black)
-                                .border(1.dp, Color(0xFF2A2A2E), RoundedCornerShape(999.dp))
-                                .padding(horizontal = 10.dp),
+                                .border(1.dp, Color(0xFF242428), RoundedCornerShape(999.dp))
+                                .padding(horizontal = 9.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text(
                                 text = previewMem,
                                 color = Color.White,
-                                fontSize = 10.sp,
+                                fontSize = 9.5.sp,
                                 fontWeight = FontWeight.Medium
                             )
                             Text(
                                 text = previewSpeed,
                                 color = Color(0xFF80CBC4),
-                                fontSize = 10.sp,
+                                fontSize = 9.5.sp,
                                 fontWeight = FontWeight.Medium
                             )
                         }
@@ -207,7 +207,7 @@ fun MainScreen() {
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            "Долгое нажатие меняет ОЗУ/ПЗУ • Прячется при музыке",
+                            "Тап в пустое место закрывает меню • Прячется при музыке/звонке/фонарике",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -305,7 +305,7 @@ fun SettingsBottomSheet(
     var offsetX by remember { mutableIntStateOf(Prefs.getOffsetXDp(context)) }
     var intervalMs by remember { mutableLongStateOf(Prefs.getUpdateIntervalMs(context)) }
     var pauseScreenOff by remember { mutableStateOf(Prefs.getPauseScreenOff(context)) }
-    var hideOnMusic by remember { mutableStateOf(Prefs.getHideOnMusic(context)) }
+    var autoHideBusy by remember { mutableStateOf(Prefs.getAutoHideBusy(context)) }
     var showCharging by remember { mutableStateOf(Prefs.getShowCharging(context)) }
     var memoryMode by remember { mutableStateOf(Prefs.getMemoryMode(context)) }
 
@@ -331,7 +331,7 @@ fun SettingsBottomSheet(
                     offsetX = Prefs.getOffsetXDp(context)
                     intervalMs = Prefs.getUpdateIntervalMs(context)
                     pauseScreenOff = Prefs.getPauseScreenOff(context)
-                    hideOnMusic = Prefs.getHideOnMusic(context)
+                    autoHideBusy = Prefs.getAutoHideBusy(context)
                     showCharging = Prefs.getShowCharging(context)
                     memoryMode = Prefs.getMemoryMode(context)
                     onSettingsChanged()
@@ -388,18 +388,18 @@ fun SettingsBottomSheet(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("Скрывать при музыке", style = MaterialTheme.typography.bodyLarge)
+                    Text("Прятать при музыке, звонке и фонарике", style = MaterialTheme.typography.bodyLarge)
                     Text(
-                        "Исчезает с пружинкой, пока играет музыка",
+                        "Исчезает с пружинкой при работе встроенного островка и возвращается обратно",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 Switch(
-                    checked = hideOnMusic,
+                    checked = autoHideBusy,
                     onCheckedChange = {
-                        hideOnMusic = it
-                        Prefs.setHideOnMusic(context, it)
+                        autoHideBusy = it
+                        Prefs.setAutoHideBusy(context, it)
                         onSettingsChanged()
                     }
                 )
@@ -459,7 +459,7 @@ fun SettingsBottomSheet(
                     Prefs.setWidthDp(context, widthDp)
                     onSettingsChanged()
                 },
-                valueRange = 120f..260f
+                valueRange = 110f..240f
             )
 
             Text("Высота островка: $heightDp dp", style = MaterialTheme.typography.labelMedium)

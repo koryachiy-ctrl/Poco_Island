@@ -22,6 +22,7 @@ import android.os.IBinder
 import android.os.Looper
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.view.animation.AnticipateInterpolator
@@ -47,34 +48,46 @@ class IslandOverlayService : Service() {
     private var expandedCol: LinearLayout? = null
     private var memoryText: TextView? = null
     private var speedText: TextView? = null
-    private var detailRamText: TextView? = null
-    private var detailNetText: TextView? = null
-    private var detailBatText: TextView? = null
-    private var torchButton: TextView? = null
+
+    private var torchPill: TextView? = null
+    private var torchLabel: TextView? = null
+    private var ecoPill: TextView? = null
+    private var ecoLabel: TextView? = null
+    private var statsFooterText: TextView? = null
+
     private var layoutParams: WindowManager.LayoutParams? = null
 
     private val handler = Handler(Looper.getMainLooper())
     private val speedMeter = SystemStatsHelper.NetworkSpeedMeter()
     private var isScreenOn = true
     private var isExpanded = false
-    private var isHiddenByMusic = false
-    private var isTorchOn = false
+    private var isHiddenByBusy = false
+    private var isSystemTorchOn = false
+    private var isSelfTogglingTorch = false
     private var lastMemStr = ""
     private var lastSpeedStr = ""
 
-    private val autoCollapseRunnable = Runnable {
-        if (isExpanded) collapseMenu()
+    private val torchCallback = object : CameraManager.TorchCallback() {
+        override fun onTorchModeChanged(cameraId: String, enabled: Boolean) {
+            isSystemTorchOn = enabled
+            updateTorchUi()
+            if (!isSelfTogglingTorch) {
+                handler.post { checkBusyAndAnimate() }
+            }
+            isSelfTogglingTorch = false
+        }
     }
 
     private val updateRunnable = object : Runnable {
         override fun run() {
             if (isScreenOn || !Prefs.getPauseScreenOff(this@IslandOverlayService)) {
-                checkMusicAndAnimate()
-                if (!isHiddenByMusic) {
+                checkBusyAndAnimate()
+                if (!isHiddenByBusy) {
                     updateStats()
                 }
             }
-            val interval = Prefs.getUpdateIntervalMs(this@IslandOverlayService)
+            val interval = if (Prefs.getEcoMode(this@IslandOverlayService)) 5000L
+            else Prefs.getUpdateIntervalMs(this@IslandOverlayService)
             handler.postDelayed(this, interval)
         }
     }
@@ -106,6 +119,8 @@ class IslandOverlayService : Service() {
         cameraManager = getSystemService(CAMERA_SERVICE) as CameraManager
         startForeground(NOTIF_ID, createNotification())
 
+        cameraManager.registerTorchCallback(torchCallback, handler)
+
         val filter = IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_OFF)
             addAction(Intent.ACTION_SCREEN_ON)
@@ -125,6 +140,7 @@ class IslandOverlayService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_UPDATE_SETTINGS) {
             applyLayoutSettings()
+            updateEcoUi()
             handler.removeCallbacks(updateRunnable)
             handler.post(updateRunnable)
         }
@@ -134,7 +150,9 @@ class IslandOverlayService : Service() {
     override fun onDestroy() {
         super.onDestroy()
         handler.removeCallbacks(updateRunnable)
-        handler.removeCallbacks(autoCollapseRunnable)
+        try {
+            cameraManager.unregisterTorchCallback(torchCallback)
+        } catch (_: Exception) {}
         try {
             unregisterReceiver(screenReceiver)
         } catch (_: Exception) {}
@@ -156,34 +174,42 @@ class IslandOverlayService : Service() {
             resources.displayMetrics
         ).toInt()
 
-    private fun createPillBackground(radiusPx: Float): GradientDrawable {
+    private fun createCardBackground(radiusPx: Float): GradientDrawable {
         return GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = radiusPx
             setColor(Color.BLACK)
-            setStroke(dpToPx(1), Color.parseColor("#2A2A2E"))
+            setStroke(dpToPx(1), Color.parseColor("#242428"))
         }
     }
 
-    private fun createButtonBackground(colorHex: String): GradientDrawable {
+    private fun createPillColor(hex: String): GradientDrawable {
         return GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
-            cornerRadius = dpToPx(14).toFloat()
-            setColor(Color.parseColor(colorHex))
+            cornerRadius = 999f
+            setColor(Color.parseColor(hex))
         }
     }
 
     private fun createIslandView() {
         val root = FrameLayout(this).apply {
-            background = createPillBackground(999f)
-            elevation = dpToPx(8).toFloat()
+            background = createCardBackground(999f)
+            elevation = dpToPx(10).toFloat()
+            setOnTouchListener { _, event ->
+                if (isExpanded && event.action == MotionEvent.ACTION_OUTSIDE) {
+                    collapseMenu()
+                    true
+                } else {
+                    false
+                }
+            }
         }
 
         // 1. Compact Pill Row
         val compact = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dpToPx(10), 0, dpToPx(10), 0)
+            setPadding(dpToPx(9), 0, dpToPx(9), 0)
             layoutParams = FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT
@@ -192,7 +218,7 @@ class IslandOverlayService : Service() {
 
         val memView = TextView(this).apply {
             setTextColor(Color.WHITE)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f)
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             maxLines = 1
         }
@@ -202,7 +228,7 @@ class IslandOverlayService : Service() {
 
         val spdView = TextView(this).apply {
             setTextColor(Color.parseColor("#80CBC4"))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f)
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             maxLines = 1
         }
@@ -219,10 +245,10 @@ class IslandOverlayService : Service() {
             true
         }
 
-        // 2. Expanded Top Spring Menu
+        // 2. Expanded Menu matching the sketch (2 colored pills on left + labels on right + gear bottom-right)
         val expanded = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dpToPx(16), dpToPx(12), dpToPx(16), dpToPx(14))
+            setPadding(dpToPx(16), dpToPx(16), dpToPx(16), dpToPx(12))
             visibility = View.GONE
             layoutParams = FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
@@ -230,72 +256,71 @@ class IslandOverlayService : Service() {
             )
         }
 
-        val headerRow = LinearLayout(this).apply {
+        // Row 1: Orange pill (Фонарик) + label
+        val row1 = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 0, 0, dpToPx(12))
         }
-        val titleTv = TextView(this).apply {
-            text = "POCO C85 Island"
-            setTextColor(Color.WHITE)
+        val tPill = TextView(this).apply {
+            text = "🔦"
+            gravity = Gravity.CENTER
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+            background = createPillColor("#FF9800")
+            layoutParams = LinearLayout.LayoutParams(dpToPx(72), dpToPx(34))
+        }
+        val tLabel = TextView(this).apply {
+            text = "Фонарик: Выкл"
+            setTextColor(Color.parseColor("#D8D8E0"))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            setPadding(dpToPx(14), 0, 0, 0)
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
-        val closeTv = TextView(this).apply {
-            text = "Свернуть ↑"
-            setTextColor(Color.parseColor("#9E9EA6"))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
-            setPadding(dpToPx(8), dpToPx(4), dpToPx(4), dpToPx(4))
-            setOnClickListener { collapseMenu() }
-        }
-        headerRow.addView(titleTv)
-        headerRow.addView(closeTv)
+        row1.addView(tPill)
+        row1.addView(tLabel)
+        row1.setOnClickListener { toggleTorch() }
 
-        val dRam = TextView(this).apply {
-            setTextColor(Color.parseColor("#E0E0E5"))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-            setPadding(0, dpToPx(8), 0, dpToPx(2))
+        // Row 2: Yellow pill (Энергосбережение) + label
+        val row2 = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 0, 0, dpToPx(10))
         }
-        val dNet = TextView(this).apply {
-            setTextColor(Color.parseColor("#80CBC4"))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-            setPadding(0, dpToPx(2), 0, dpToPx(2))
+        val ePill = TextView(this).apply {
+            text = "⚡"
+            gravity = Gravity.CENTER
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+            background = createPillColor("#FFEB3B")
+            layoutParams = LinearLayout.LayoutParams(dpToPx(72), dpToPx(34))
         }
-        val dBat = TextView(this).apply {
-            setTextColor(Color.parseColor("#A5D6A7"))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-            setPadding(0, dpToPx(2), 0, dpToPx(10))
+        val eLabel = TextView(this).apply {
+            text = "Энергосбережение: Выкл"
+            setTextColor(Color.parseColor("#D8D8E0"))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            setPadding(dpToPx(14), 0, 0, 0)
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
+        row2.addView(ePill)
+        row2.addView(eLabel)
+        row2.setOnClickListener { toggleEcoMode() }
 
-        val actionsRow = LinearLayout(this).apply {
+        // Bottom row: compact stats on left + Gear icon on bottom-right
+        val bottomRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-
-        val torchBtn = TextView(this).apply {
-            text = "🔦 Фонарик"
-            setTextColor(Color.WHITE)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-            gravity = Gravity.CENTER
-            background = createButtonBackground("#1E1F26")
-            setPadding(dpToPx(12), dpToPx(8), dpToPx(12), dpToPx(8))
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                marginEnd = dpToPx(8)
-            }
-            setOnClickListener {
-                toggleTorch()
-                resetAutoCollapse()
-            }
-        }
-
-        val settingsBtn = TextView(this).apply {
-            text = "⚙ Настройки"
-            setTextColor(Color.WHITE)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-            gravity = Gravity.CENTER
-            background = createButtonBackground("#1E1F26")
-            setPadding(dpToPx(12), dpToPx(8), dpToPx(12), dpToPx(8))
+        val footerStats = TextView(this).apply {
+            setTextColor(Color.parseColor("#8E8E98"))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        val gearBtn = TextView(this).apply {
+            text = "⚙"
+            setTextColor(Color.parseColor("#8E8E98"))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f)
+            setPadding(dpToPx(10), dpToPx(2), dpToPx(4), dpToPx(2))
             setOnClickListener {
                 collapseMenuImmediate()
                 val intent = Intent(this@IslandOverlayService, MainActivity::class.java).apply {
@@ -304,15 +329,12 @@ class IslandOverlayService : Service() {
                 startActivity(intent)
             }
         }
+        bottomRow.addView(footerStats)
+        bottomRow.addView(gearBtn)
 
-        actionsRow.addView(torchBtn)
-        actionsRow.addView(settingsBtn)
-
-        expanded.addView(headerRow)
-        expanded.addView(dRam)
-        expanded.addView(dNet)
-        expanded.addView(dBat)
-        expanded.addView(actionsRow)
+        expanded.addView(row1)
+        expanded.addView(row2)
+        expanded.addView(bottomRow)
 
         root.addView(compact)
         root.addView(expanded)
@@ -337,12 +359,15 @@ class IslandOverlayService : Service() {
         expandedCol = expanded
         memoryText = memView
         speedText = spdView
-        detailRamText = dRam
-        detailNetText = dNet
-        detailBatText = dBat
-        torchButton = torchBtn
+        torchPill = tPill
+        torchLabel = tLabel
+        ecoPill = ePill
+        ecoLabel = eLabel
+        statsFooterText = footerStats
         layoutParams = params
 
+        updateTorchUi()
+        updateEcoUi()
         windowManager.addView(root, params)
     }
 
@@ -353,21 +378,29 @@ class IslandOverlayService : Service() {
 
         compactRow?.visibility = View.GONE
         expandedCol?.visibility = View.VISIBLE
-        root.background = createPillBackground(dpToPx(24).toFloat())
+        root.background = createCardBackground(dpToPx(26).toFloat())
 
-        params.width = dpToPx(308)
+        params.width = dpToPx(296)
         params.height = WindowManager.LayoutParams.WRAP_CONTENT
+        // Drop the expanded menu slightly lower below the status bar
+        params.y = dpToPx(Prefs.getOffsetYDp(this) + 32)
+        params.flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+            WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+            WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH or
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+            WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
+
         try {
             windowManager.updateViewLayout(root, params)
         } catch (_: Exception) {}
 
         updateStats()
 
-        root.pivotX = dpToPx(154).toFloat()
+        root.pivotX = dpToPx(148).toFloat()
         root.pivotY = 0f
         root.scaleX = 0.65f
         root.scaleY = 0.45f
-        root.translationY = -dpToPx(20).toFloat()
+        root.translationY = -dpToPx(24).toFloat()
         root.alpha = 0.6f
         root.animate()
             .scaleX(1f)
@@ -377,18 +410,15 @@ class IslandOverlayService : Service() {
             .setDuration(380L)
             .setInterpolator(OvershootInterpolator(1.3f))
             .start()
-
-        resetAutoCollapse()
     }
 
     private fun collapseMenu() {
         val root = rootContainer ?: return
-        handler.removeCallbacks(autoCollapseRunnable)
         root.pivotY = 0f
         root.animate()
             .scaleX(0.65f)
             .scaleY(0.45f)
-            .translationY(-dpToPx(14).toFloat())
+            .translationY(-dpToPx(18).toFloat())
             .alpha(0.5f)
             .setDuration(220L)
             .setInterpolator(AnticipateInterpolator(1.1f))
@@ -405,40 +435,49 @@ class IslandOverlayService : Service() {
     private fun collapseMenuImmediate() {
         val root = rootContainer ?: return
         val params = layoutParams ?: return
-        handler.removeCallbacks(autoCollapseRunnable)
         isExpanded = false
 
         expandedCol?.visibility = View.GONE
         compactRow?.visibility = View.VISIBLE
-        root.background = createPillBackground(999f)
+        root.background = createCardBackground(999f)
 
         params.width = dpToPx(Prefs.getWidthDp(this))
         params.height = dpToPx(Prefs.getHeightDp(this))
+        params.y = dpToPx(Prefs.getOffsetYDp(this))
+        params.flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+            WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+            WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
+
         try {
             windowManager.updateViewLayout(root, params)
         } catch (_: Exception) {}
     }
 
-    private fun resetAutoCollapse() {
-        handler.removeCallbacks(autoCollapseRunnable)
-        handler.postDelayed(autoCollapseRunnable, 7000L)
+    private fun isBuiltInBusy(): Boolean {
+        val music = audioManager.isMusicActive
+        val call = audioManager.mode == AudioManager.MODE_IN_CALL ||
+            audioManager.mode == AudioManager.MODE_IN_COMMUNICATION ||
+            audioManager.mode == AudioManager.MODE_RINGTONE
+        val torch = isSystemTorchOn
+        return music || call || torch
     }
 
-    private fun checkMusicAndAnimate() {
-        if (!Prefs.getHideOnMusic(this)) {
-            if (isHiddenByMusic) {
-                isHiddenByMusic = false
+    private fun checkBusyAndAnimate() {
+        if (!Prefs.getAutoHideBusy(this)) {
+            if (isHiddenByBusy) {
+                isHiddenByBusy = false
                 showIslandWithSpring()
             }
             return
         }
-        val musicActive = audioManager.isMusicActive
-        if (musicActive && !isHiddenByMusic) {
-            isHiddenByMusic = true
+        val busy = isBuiltInBusy()
+        if (busy && !isHiddenByBusy) {
+            isHiddenByBusy = true
             if (isExpanded) collapseMenuImmediate()
             hideIslandWithSpring()
-        } else if (!musicActive && isHiddenByMusic) {
-            isHiddenByMusic = false
+        } else if (!busy && isHiddenByBusy) {
+            isHiddenByBusy = false
             showIslandWithSpring()
         }
     }
@@ -494,11 +533,28 @@ class IslandOverlayService : Service() {
                 cameraManager.getCameraCharacteristics(id)
                     .get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
             } ?: return
-            isTorchOn = !isTorchOn
-            cameraManager.setTorchMode(camId, isTorchOn)
-            torchButton?.text = if (isTorchOn) "🔦 Выкл. фонарик" else "🔦 Фонарик"
-            torchButton?.background = createButtonBackground(if (isTorchOn) "#334D45" else "#1E1F26")
+            isSelfTogglingTorch = true
+            cameraManager.setTorchMode(camId, !isSystemTorchOn)
         } catch (_: Exception) {}
+    }
+
+    private fun toggleEcoMode() {
+        val newEco = !Prefs.getEcoMode(this)
+        Prefs.setEcoMode(this, newEco)
+        updateEcoUi()
+        handler.removeCallbacks(updateRunnable)
+        handler.post(updateRunnable)
+    }
+
+    private fun updateTorchUi() {
+        torchPill?.background = createPillColor(if (isSystemTorchOn) "#FF9800" else "#3A2B18")
+        torchLabel?.text = if (isSystemTorchOn) "Фонарик: Вкл" else "Фонарик: Выкл"
+    }
+
+    private fun updateEcoUi() {
+        val eco = Prefs.getEcoMode(this)
+        ecoPill?.background = createPillColor(if (eco) "#FFEB3B" else "#383518")
+        ecoLabel?.text = if (eco) "Энергосбережение: Вкл (5с)" else "Энергосбережение: Выкл"
     }
 
     private fun applyLayoutSettings() {
@@ -507,9 +563,11 @@ class IslandOverlayService : Service() {
         if (!isExpanded) {
             params.width = dpToPx(Prefs.getWidthDp(this))
             params.height = dpToPx(Prefs.getHeightDp(this))
+            params.y = dpToPx(Prefs.getOffsetYDp(this))
+        } else {
+            params.y = dpToPx(Prefs.getOffsetYDp(this) + 32)
         }
         params.x = dpToPx(Prefs.getOffsetXDp(this))
-        params.y = dpToPx(Prefs.getOffsetYDp(this))
         try {
             windowManager.updateViewLayout(root, params)
         } catch (_: Exception) {}
@@ -520,8 +578,8 @@ class IslandOverlayService : Service() {
         val memStr = SystemStatsHelper.getMemoryDisplay(this, memMode)
         val speedSample = speedMeter.sampleFormatted()
         val bat = SystemStatsHelper.getBatteryState(this)
-        val chargeTag = if (Prefs.getShowCharging(this) && bat.isCharging) " ⚡" else ""
-        val spdStr = "↓ $speedSample$chargeTag"
+        val chargeTag = if (Prefs.getShowCharging(this) && bat.isCharging) "⚡" else ""
+        val spdStr = "↓$speedSample$chargeTag"
 
         if (memStr != lastMemStr) {
             memoryText?.text = memStr
@@ -533,10 +591,7 @@ class IslandOverlayService : Service() {
         }
 
         if (isExpanded) {
-            detailRamText?.text = "ОЗУ: ${SystemStatsHelper.getRamDetailedString(this)}  •  ПЗУ: ${SystemStatsHelper.getFreeStorageString()}"
-            detailNetText?.text = "Сеть: ↓ $speedSample"
-            val batStatus = if (bat.isCharging) "Зарядка ⚡" else "От батареи"
-            detailBatText?.text = "Батарея: ${bat.percent}% ($batStatus, ${bat.tempC}°C)"
+            statsFooterText?.text = "ОЗУ ${SystemStatsHelper.getRamDetailedString(this)} • ${bat.percent}%"
         }
     }
 

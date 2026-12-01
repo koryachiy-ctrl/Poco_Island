@@ -26,6 +26,13 @@ object Prefs {
         prefs(context).edit().putLong("interval_ms", value).apply()
     }
 
+    fun getEcoMode(context: Context): Boolean =
+        prefs(context).getBoolean("eco_mode", false)
+
+    fun setEcoMode(context: Context, value: Boolean) {
+        prefs(context).edit().putBoolean("eco_mode", value).apply()
+    }
+
     fun getPauseScreenOff(context: Context): Boolean =
         prefs(context).getBoolean("pause_screen_off", true)
 
@@ -33,11 +40,11 @@ object Prefs {
         prefs(context).edit().putBoolean("pause_screen_off", value).apply()
     }
 
-    fun getHideOnMusic(context: Context): Boolean =
-        prefs(context).getBoolean("hide_on_music", true)
+    fun getAutoHideBusy(context: Context): Boolean =
+        prefs(context).getBoolean("auto_hide_busy", true)
 
-    fun setHideOnMusic(context: Context, value: Boolean) {
-        prefs(context).edit().putBoolean("hide_on_music", value).apply()
+    fun setAutoHideBusy(context: Context, value: Boolean) {
+        prefs(context).edit().putBoolean("auto_hide_busy", value).apply()
     }
 
     fun getShowCharging(context: Context): Boolean =
@@ -54,9 +61,10 @@ object Prefs {
         prefs(context).edit().putString("memory_mode", value).apply()
     }
 
-    // Calibrated for POCO C85 (6.9", 1600x720) so it stays centered without overlapping Bluetooth/VPN/Signal icons
+    // 142dp width fits cleanly over the center Dot Drop notch on POCO C85 (360dp / 720px wide)
+    // leaving Bluetooth, VPN, and mobile network icons uncovered on the right.
     fun getWidthDp(context: Context): Int =
-        prefs(context).getInt("width_dp", 152)
+        prefs(context).getInt("width_dp", 142)
 
     fun setWidthDp(context: Context, value: Int) {
         prefs(context).edit().putInt("width_dp", value).apply()
@@ -85,13 +93,14 @@ object Prefs {
 
     fun resetPocoC85Defaults(context: Context) {
         prefs(context).edit()
-            .putInt("width_dp", 152)
+            .putInt("width_dp", 142)
             .putInt("height_dp", 28)
             .putInt("offset_y_dp", 4)
             .putInt("offset_x_dp", 0)
             .putLong("interval_ms", 2000L)
+            .putBoolean("eco_mode", false)
             .putBoolean("pause_screen_off", true)
-            .putBoolean("hide_on_music", true)
+            .putBoolean("auto_hide_busy", true)
             .putBoolean("show_charging", true)
             .putString("memory_mode", MODE_RAM)
             .apply()
