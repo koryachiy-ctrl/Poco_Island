@@ -387,7 +387,6 @@ fun SettingsBottomSheet(
     var showWeatherCard by remember { mutableStateOf(Prefs.getShowWeatherCard(context)) }
     var showTorchBtn by remember { mutableStateOf(Prefs.getShowTorchBtn(context)) }
     var showVpnBtn by remember { mutableStateOf(Prefs.getShowVpnBtn(context)) }
-    var showStopwatchBtn by remember { mutableStateOf(Prefs.getShowStopwatchBtn(context)) }
     var memoryMode by remember { mutableStateOf(Prefs.getMemoryMode(context)) }
     var city by remember { mutableStateOf(Prefs.getCity(context)) }
     var vpnPkg by remember { mutableStateOf(Prefs.getVpnPackage(context)) }
@@ -422,7 +421,6 @@ fun SettingsBottomSheet(
                     showWeatherCard = Prefs.getShowWeatherCard(context)
                     showTorchBtn = Prefs.getShowTorchBtn(context)
                     showVpnBtn = Prefs.getShowVpnBtn(context)
-                    showStopwatchBtn = Prefs.getShowStopwatchBtn(context)
                     memoryMode = Prefs.getMemoryMode(context)
                     onSettingsChanged()
                 }) {
@@ -448,7 +446,6 @@ fun SettingsBottomSheet(
                 }
             )
 
-            // VPN App selector
             OutlinedCard(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -532,11 +529,6 @@ fun SettingsBottomSheet(
                 Prefs.setShowVpnBtn(context, it)
                 onSettingsChanged()
             }
-            SettingSwitchRow("Секундомер", "Мини-таймер прямо в островке", showStopwatchBtn) {
-                showStopwatchBtn = it
-                Prefs.setShowStopwatchBtn(context, it)
-                onSettingsChanged()
-            }
 
             HorizontalDivider()
 
@@ -549,7 +541,7 @@ fun SettingsBottomSheet(
                 Prefs.setAutoHideBusy(context, it)
                 onSettingsChanged()
             }
-            SettingSwitchRow("Значок зарядки ⚡", "Показывать молнию при подключении кабеля", showCharging) {
+            SettingSwitchRow("Значок зарядки", "Показывать + при подключении кабеля", showCharging) {
                 showCharging = it
                 Prefs.setShowCharging(context, it)
                 onSettingsChanged()

@@ -29,6 +29,7 @@ import android.view.WindowManager
 import android.view.animation.AnticipateInterpolator
 import android.view.animation.OvershootInterpolator
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 
@@ -55,16 +56,12 @@ class IslandOverlayService : Service() {
     private var weatherDescTv: TextView? = null
 
     private var torchRowView: LinearLayout? = null
-    private var torchPill: TextView? = null
+    private var torchPill: FrameLayout? = null
     private var torchLabel: TextView? = null
 
     private var vpnRowView: LinearLayout? = null
-    private var vpnPill: TextView? = null
+    private var vpnPill: FrameLayout? = null
     private var vpnLabel: TextView? = null
-
-    private var stopwatchRowView: LinearLayout? = null
-    private var stopwatchPill: TextView? = null
-    private var stopwatchLabel: TextView? = null
 
     private var statsFooterText: TextView? = null
     private var layoutParams: WindowManager.LayoutParams? = null
@@ -81,10 +78,6 @@ class IslandOverlayService : Service() {
 
     private var vpnConnectedSinceMs: Long = 0L
     private var wasVpnActive = false
-
-    private var swRunning = false
-    private var swStartMs = 0L
-    private var swAccumulatedMs = 0L
 
     private val torchCallback = object : CameraManager.TorchCallback() {
         override fun onTorchModeChanged(cameraId: String, enabled: Boolean) {
@@ -232,6 +225,19 @@ class IslandOverlayService : Service() {
         }
     }
 
+    private fun makeIconPill(drawableRes: Int, bgHex: String): FrameLayout {
+        val pill = FrameLayout(this).apply {
+            background = createPillColor(bgHex)
+            layoutParams = LinearLayout.LayoutParams(dpToPx(72), dpToPx(34))
+        }
+        val icon = ImageView(this).apply {
+            setImageResource(drawableRes)
+            layoutParams = FrameLayout.LayoutParams(dpToPx(20), dpToPx(20), Gravity.CENTER)
+        }
+        pill.addView(icon)
+        return pill
+    }
+
     private fun createIslandView() {
         val root = FrameLayout(this).apply {
             background = createCardBackground(999f)
@@ -286,7 +292,7 @@ class IslandOverlayService : Service() {
             true
         }
 
-        // 2. Expanded Menu
+        // 2. Expanded Menu (crisp iOS-style vector icons)
         val expanded = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dpToPx(16), dpToPx(16), dpToPx(16), dpToPx(12))
@@ -314,19 +320,26 @@ class IslandOverlayService : Service() {
                 WeatherHelper.openYandexWeather(this@IslandOverlayService)
             }
         }
+        val wIcon = ImageView(this).apply {
+            setImageResource(R.drawable.ic_island_weather)
+            layoutParams = LinearLayout.LayoutParams(dpToPx(26), dpToPx(26)).apply {
+                marginEnd = dpToPx(8)
+            }
+        }
         val wTemp = TextView(this).apply {
-            text = "🌤 --°"
+            text = "--°"
             setTextColor(Color.WHITE)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f)
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             setPadding(0, 0, dpToPx(12), 0)
         }
         val wDesc = TextView(this).apply {
-            text = "${Prefs.getCity(this@IslandOverlayService)} • Загрузка...\\nОткрыть Яндекс Погоду ↗"
+            text = "${Prefs.getCity(this@IslandOverlayService)} • Загрузка...\nОткрыть Яндекс Погоду"
             setTextColor(Color.parseColor("#C5D1E6"))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
+        weatherCard.addView(wIcon)
         weatherCard.addView(wTemp)
         weatherCard.addView(wDesc)
 
@@ -336,13 +349,7 @@ class IslandOverlayService : Service() {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, 0, 0, dpToPx(10))
         }
-        val tPill = TextView(this).apply {
-            text = "🔦"
-            gravity = Gravity.CENTER
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
-            background = createPillColor("#FF9800")
-            layoutParams = LinearLayout.LayoutParams(dpToPx(72), dpToPx(34))
-        }
+        val tPill = makeIconPill(R.drawable.ic_island_flashlight, "#FF9800")
         val tLabel = TextView(this).apply {
             text = "Фонарик: Выкл"
             setTextColor(Color.parseColor("#D8D8E0"))
@@ -355,19 +362,13 @@ class IslandOverlayService : Service() {
         rowTorch.addView(tLabel)
         rowTorch.setOnClickListener { toggleTorch() }
 
-        // Row 2: Blue/Green pill (VPN + timer)
+        // Row 2: VPN pill + uptime
         val rowVpn = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, 0, 0, dpToPx(10))
         }
-        val vPill = TextView(this).apply {
-            text = "🛡"
-            gravity = Gravity.CENTER
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
-            background = createPillColor("#263238")
-            layoutParams = LinearLayout.LayoutParams(dpToPx(72), dpToPx(34))
-        }
+        val vPill = makeIconPill(R.drawable.ic_island_shield, "#263238")
         val vLabel = TextView(this).apply {
             text = "VPN: Выкл"
             setTextColor(Color.parseColor("#D8D8E0"))
@@ -383,36 +384,7 @@ class IslandOverlayService : Service() {
             VpnHelper.openConfiguredVpn(this@IslandOverlayService)
         }
 
-        // Row 3: Teal pill (Секундомер)
-        val rowSw = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, 0, 0, dpToPx(10))
-        }
-        val sPill = TextView(this).apply {
-            text = "⏱"
-            gravity = Gravity.CENTER
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
-            background = createPillColor("#1E2D2F")
-            layoutParams = LinearLayout.LayoutParams(dpToPx(72), dpToPx(34))
-        }
-        val sLabel = TextView(this).apply {
-            text = "Таймер: 00:00"
-            setTextColor(Color.parseColor("#D8D8E0"))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            setPadding(dpToPx(14), 0, 0, 0)
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        }
-        rowSw.addView(sPill)
-        rowSw.addView(sLabel)
-        rowSw.setOnClickListener { toggleStopwatch() }
-        rowSw.setOnLongClickListener {
-            resetStopwatch()
-            true
-        }
-
-        // Bottom row: stats on left + Gear icon bottom-right
+        // Bottom row: stats on left + vector Gear icon bottom-right
         val bottomRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -423,11 +395,10 @@ class IslandOverlayService : Service() {
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
-        val gearBtn = TextView(this).apply {
-            text = "⚙"
-            setTextColor(Color.parseColor("#8E8E98"))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f)
-            setPadding(dpToPx(10), dpToPx(2), dpToPx(4), dpToPx(2))
+        val gearBtn = ImageView(this).apply {
+            setImageResource(R.drawable.ic_island_gear)
+            setPadding(dpToPx(8), dpToPx(4), dpToPx(2), dpToPx(4))
+            layoutParams = LinearLayout.LayoutParams(dpToPx(34), dpToPx(32))
             setOnClickListener {
                 collapseMenuImmediate()
                 val intent = Intent(this@IslandOverlayService, MainActivity::class.java).apply {
@@ -442,7 +413,6 @@ class IslandOverlayService : Service() {
         expanded.addView(weatherCard)
         expanded.addView(rowTorch)
         expanded.addView(rowVpn)
-        expanded.addView(rowSw)
         expanded.addView(bottomRow)
 
         root.addView(compact)
@@ -481,10 +451,6 @@ class IslandOverlayService : Service() {
         vpnPill = vPill
         vpnLabel = vLabel
 
-        stopwatchRowView = rowSw
-        stopwatchPill = sPill
-        stopwatchLabel = sLabel
-
         statsFooterText = footerStats
         layoutParams = params
 
@@ -501,15 +467,14 @@ class IslandOverlayService : Service() {
         weatherCardView?.visibility = if (Prefs.getShowWeatherCard(this)) View.VISIBLE else View.GONE
         torchRowView?.visibility = if (Prefs.getShowTorchBtn(this)) View.VISIBLE else View.GONE
         vpnRowView?.visibility = if (Prefs.getShowVpnBtn(this)) View.VISIBLE else View.GONE
-        stopwatchRowView?.visibility = if (Prefs.getShowStopwatchBtn(this)) View.VISIBLE else View.GONE
     }
 
     private fun refreshWeatherCard(force: Boolean = false) {
         if (!Prefs.getShowWeatherCard(this)) return
         WeatherHelper.fetchWeather(this, force) { info ->
             if (info != null) {
-                weatherTempTv?.text = "${info.emoji} ${info.tempC}°"
-                weatherDescTv?.text = "${info.city} • ${info.conditionText}, ${info.windMs} м/с\\nОткрыть Яндекс Погоду ↗"
+                weatherTempTv?.text = "${info.tempC}°"
+                weatherDescTv?.text = "${info.city} • ${info.conditionText}, ${info.windMs} м/с\nОткрыть Яндекс Погоду"
             }
         }
     }
@@ -687,43 +652,9 @@ class IslandOverlayService : Service() {
         }
     }
 
-    private fun toggleStopwatch() {
-        if (swRunning) {
-            swAccumulatedMs += SystemClock.elapsedRealtime() - swStartMs
-            swRunning = false
-        } else {
-            swStartMs = SystemClock.elapsedRealtime()
-            swRunning = true
-        }
-        updateStopwatchUi()
-    }
-
-    private fun resetStopwatch() {
-        swRunning = false
-        swAccumulatedMs = 0L
-        swStartMs = 0L
-        updateStopwatchUi()
-    }
-
     private fun updateTorchUi() {
         torchPill?.background = createPillColor(if (isSystemTorchOn) "#FF9800" else "#3A2B18")
         torchLabel?.text = if (isSystemTorchOn) "Фонарик: Вкл" else "Фонарик: Выкл"
-    }
-
-    private fun updateStopwatchUi() {
-        val elapsed = if (swRunning) {
-            swAccumulatedMs + (SystemClock.elapsedRealtime() - swStartMs)
-        } else {
-            swAccumulatedMs
-        }
-        stopwatchPill?.background = createPillColor(if (swRunning) "#00BFA5" else "#1E2D2F")
-        stopwatchLabel?.text = if (swRunning) {
-            "Секундомер: ${SystemStatsHelper.formatDuration(elapsed)}"
-        } else if (elapsed > 0L) {
-            "Пауза: ${SystemStatsHelper.formatDuration(elapsed)} (удерж. — сброс)"
-        } else {
-            "Секундомер: 00:00"
-        }
     }
 
     private fun updateVpnUi() {
@@ -770,7 +701,7 @@ class IslandOverlayService : Service() {
         val memStr = SystemStatsHelper.getMemoryDisplay(this, memMode)
         val speedSample = speedMeter.sampleFormatted()
         val bat = SystemStatsHelper.getBatteryState(this)
-        val chargeTag = if (Prefs.getShowCharging(this) && bat.isCharging) " ⚡" else ""
+        val chargeTag = if (Prefs.getShowCharging(this) && bat.isCharging) " +" else ""
         val spdStr = "$speedSample$chargeTag"
 
         if (memStr != lastMemStr) {
@@ -784,7 +715,6 @@ class IslandOverlayService : Service() {
 
         updateVpnUi()
         if (isExpanded) {
-            updateStopwatchUi()
             statsFooterText?.text = "ОЗУ ${SystemStatsHelper.getRamDetailedString(this)} • ${bat.percent}%"
         }
     }

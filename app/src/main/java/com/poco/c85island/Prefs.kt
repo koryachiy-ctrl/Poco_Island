@@ -68,13 +68,6 @@ object Prefs {
         prefs(context).edit().putBoolean("show_vpn_btn", value).apply()
     }
 
-    fun getShowStopwatchBtn(context: Context): Boolean =
-        prefs(context).getBoolean("show_stopwatch_btn", true)
-
-    fun setShowStopwatchBtn(context: Context, value: Boolean) {
-        prefs(context).edit().putBoolean("show_stopwatch_btn", value).apply()
-    }
-
     fun getVpnPackage(context: Context): String =
         prefs(context).getString("vpn_package", "") ?: ""
 
@@ -137,7 +130,6 @@ object Prefs {
             .putBoolean("show_weather_card", true)
             .putBoolean("show_torch_btn", true)
             .putBoolean("show_vpn_btn", true)
-            .putBoolean("show_stopwatch_btn", true)
             .putString("memory_mode", MODE_RAM)
             .apply()
     }

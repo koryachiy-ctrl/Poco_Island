@@ -17,7 +17,6 @@ object WeatherHelper {
         val tempC: Int,
         val windMs: Int,
         val conditionText: String,
-        val emoji: String,
         val city: String
     )
 
@@ -53,9 +52,9 @@ object WeatherHelper {
                 val temp = current.getDouble("temperature_2m").roundToInt()
                 val wind = current.getDouble("wind_speed_10m").roundToInt()
                 val code = current.getInt("weather_code")
-                val (emoji, text) = mapWeatherCode(code)
+                val text = mapWeatherCode(code)
 
-                val info = WeatherInfo(temp, wind, text, emoji, resolvedCity)
+                val info = WeatherInfo(temp, wind, text, resolvedCity)
                 cached = info
                 cachedCity = city
                 lastFetchMs = System.currentTimeMillis()
@@ -90,16 +89,16 @@ object WeatherHelper {
         }
     }
 
-    private fun mapWeatherCode(code: Int): Pair<String, String> {
+    private fun mapWeatherCode(code: Int): String {
         return when (code) {
-            0 -> "☀️" to "Ясно"
-            1, 2 -> "⛅" to "Малооблачно"
-            3 -> "☁️" to "Пасмурно"
-            45, 48 -> "🌫️" to "Туман"
-            51, 53, 55, 61, 63, 65, 80, 81, 82 -> "🌧️" to "Дождь"
-            71, 73, 75, 77, 85, 86 -> "❄️" to "Снег"
-            95, 96, 99 -> "⛈️" to "Гроза"
-            else -> "🌡️" to "Погода"
+            0 -> "Ясно"
+            1, 2 -> "Малооблачно"
+            3 -> "Пасмурно"
+            45, 48 -> "Туман"
+            51, 53, 55, 61, 63, 65, 80, 81, 82 -> "Дождь"
+            71, 73, 75, 77, 85, 86 -> "Снег"
+            95, 96, 99 -> "Гроза"
+            else -> "Погода"
         }
     }
 
