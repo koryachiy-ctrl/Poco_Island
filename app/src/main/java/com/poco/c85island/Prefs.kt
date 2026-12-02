@@ -26,13 +26,6 @@ object Prefs {
         prefs(context).edit().putLong("interval_ms", value).apply()
     }
 
-    fun getEcoMode(context: Context): Boolean =
-        prefs(context).getBoolean("eco_mode", false)
-
-    fun setEcoMode(context: Context, value: Boolean) {
-        prefs(context).edit().putBoolean("eco_mode", value).apply()
-    }
-
     fun getPauseScreenOff(context: Context): Boolean =
         prefs(context).getBoolean("pause_screen_off", true)
 
@@ -52,6 +45,41 @@ object Prefs {
 
     fun setShowCharging(context: Context, value: Boolean) {
         prefs(context).edit().putBoolean("show_charging", value).apply()
+    }
+
+    fun getShowWeatherCard(context: Context): Boolean =
+        prefs(context).getBoolean("show_weather_card", true)
+
+    fun setShowWeatherCard(context: Context, value: Boolean) {
+        prefs(context).edit().putBoolean("show_weather_card", value).apply()
+    }
+
+    fun getShowTorchBtn(context: Context): Boolean =
+        prefs(context).getBoolean("show_torch_btn", true)
+
+    fun setShowTorchBtn(context: Context, value: Boolean) {
+        prefs(context).edit().putBoolean("show_torch_btn", value).apply()
+    }
+
+    fun getShowVpnBtn(context: Context): Boolean =
+        prefs(context).getBoolean("show_vpn_btn", true)
+
+    fun setShowVpnBtn(context: Context, value: Boolean) {
+        prefs(context).edit().putBoolean("show_vpn_btn", value).apply()
+    }
+
+    fun getShowStopwatchBtn(context: Context): Boolean =
+        prefs(context).getBoolean("show_stopwatch_btn", true)
+
+    fun setShowStopwatchBtn(context: Context, value: Boolean) {
+        prefs(context).edit().putBoolean("show_stopwatch_btn", value).apply()
+    }
+
+    fun getVpnPackage(context: Context): String =
+        prefs(context).getString("vpn_package", "") ?: ""
+
+    fun setVpnPackage(context: Context, pkg: String) {
+        prefs(context).edit().putString("vpn_package", pkg).apply()
     }
 
     fun getMemoryMode(context: Context): String =
@@ -103,10 +131,13 @@ object Prefs {
             .putInt("offset_y_dp", 4)
             .putInt("offset_x_dp", 0)
             .putLong("interval_ms", 2000L)
-            .putBoolean("eco_mode", false)
             .putBoolean("pause_screen_off", true)
             .putBoolean("auto_hide_busy", true)
             .putBoolean("show_charging", true)
+            .putBoolean("show_weather_card", true)
+            .putBoolean("show_torch_btn", true)
+            .putBoolean("show_vpn_btn", true)
+            .putBoolean("show_stopwatch_btn", true)
             .putString("memory_mode", MODE_RAM)
             .apply()
     }

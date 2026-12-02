@@ -62,6 +62,18 @@ object SystemStatsHelper {
         return BatteryState(pct, charging, tempTenths / 10f)
     }
 
+    fun formatDuration(ms: Long): String {
+        val totalSec = (ms / 1000L).coerceAtLeast(0L)
+        val hours = totalSec / 3600L
+        val mins = (totalSec % 3600L) / 60L
+        val secs = totalSec % 60L
+        return if (hours > 0) {
+            String.format(Locale.US, "%dч %02dм", hours, mins)
+        } else {
+            String.format(Locale.US, "%02d:%02d", mins, secs)
+        }
+    }
+
     class NetworkSpeedMeter {
         private var lastRxBytes: Long = TrafficStats.getTotalRxBytes()
         private var lastTxBytes: Long = TrafficStats.getTotalTxBytes()

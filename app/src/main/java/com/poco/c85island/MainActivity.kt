@@ -1,12 +1,16 @@
 package com.poco.c85island
 
 import android.Manifest
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -14,12 +18,14 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
@@ -30,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -39,6 +46,8 @@ import kotlinx.coroutines.delay
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        AppLogger.installCrashHandler(this)
+        AppLogger.log(this, "App", "MainActivity opened")
         enableEdgeToEdge()
         setContent {
             PocoC85Theme {
@@ -69,6 +78,7 @@ fun MainScreen() {
     var isRunning by remember { mutableStateOf(Prefs.getEnabled(context)) }
     var hasOverlayPerm by remember { mutableStateOf(Settings.canDrawOverlays(context)) }
     var showSettings by remember { mutableStateOf(false) }
+    var showLogs by remember { mutableStateOf(false) }
 
     var previewMem by remember { mutableStateOf(SystemStatsHelper.getMemoryDisplay(context, Prefs.getMemoryMode(context))) }
     var previewSpeed by remember { mutableStateOf("0 КБ/с") }
@@ -101,6 +111,12 @@ fun MainScreen() {
                     }
                 },
                 actions = {
+                    IconButton(onClick = { showLogs = true }) {
+                        Icon(
+                            imageVector = Icons.Rounded.BugReport,
+                            contentDescription = "Логи приложения"
+                        )
+                    }
                     IconButton(onClick = { showSettings = true }) {
                         Icon(
                             imageVector = Icons.Rounded.Settings,
@@ -290,6 +306,67 @@ fun MainScreen() {
             }
         )
     }
+
+    if (showLogs) {
+        LogsBottomSheet(onDismiss = { showLogs = false })
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun LogsBottomSheet(onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    var logText by remember { mutableStateOf(AppLogger.readAll(context)) }
+
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Логи приложения", style = MaterialTheme.typography.titleLarge)
+                Row {
+                    TextButton(onClick = {
+                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        cm.setPrimaryClip(ClipData.newPlainText("C85Logs", logText))
+                        Toast.makeText(context, "Логи скопированы", Toast.LENGTH_SHORT).show()
+                    }) {
+                        Text("Копировать")
+                    }
+                    TextButton(onClick = {
+                        AppLogger.clear(context)
+                        logText = AppLogger.readAll(context)
+                    }) {
+                        Text("Очистить")
+                    }
+                }
+            }
+
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                tonalElevation = 2.dp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 180.dp, max = 380.dp)
+            ) {
+                Text(
+                    text = logText,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 11.sp,
+                    modifier = Modifier
+                        .verticalScroll(rememberScrollState())
+                        .padding(12.dp)
+                )
+            }
+            Spacer(modifier = Modifier.height(16.dp))
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -307,8 +384,16 @@ fun SettingsBottomSheet(
     var pauseScreenOff by remember { mutableStateOf(Prefs.getPauseScreenOff(context)) }
     var autoHideBusy by remember { mutableStateOf(Prefs.getAutoHideBusy(context)) }
     var showCharging by remember { mutableStateOf(Prefs.getShowCharging(context)) }
+    var showWeatherCard by remember { mutableStateOf(Prefs.getShowWeatherCard(context)) }
+    var showTorchBtn by remember { mutableStateOf(Prefs.getShowTorchBtn(context)) }
+    var showVpnBtn by remember { mutableStateOf(Prefs.getShowVpnBtn(context)) }
+    var showStopwatchBtn by remember { mutableStateOf(Prefs.getShowStopwatchBtn(context)) }
     var memoryMode by remember { mutableStateOf(Prefs.getMemoryMode(context)) }
     var city by remember { mutableStateOf(Prefs.getCity(context)) }
+    var vpnPkg by remember { mutableStateOf(Prefs.getVpnPackage(context)) }
+    var showVpnPicker by remember { mutableStateOf(false) }
+
+    val installedVpns = remember { VpnHelper.findInstalledVpnApps(context) }
 
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
@@ -316,7 +401,7 @@ fun SettingsBottomSheet(
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 24.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -334,6 +419,10 @@ fun SettingsBottomSheet(
                     pauseScreenOff = Prefs.getPauseScreenOff(context)
                     autoHideBusy = Prefs.getAutoHideBusy(context)
                     showCharging = Prefs.getShowCharging(context)
+                    showWeatherCard = Prefs.getShowWeatherCard(context)
+                    showTorchBtn = Prefs.getShowTorchBtn(context)
+                    showVpnBtn = Prefs.getShowVpnBtn(context)
+                    showStopwatchBtn = Prefs.getShowStopwatchBtn(context)
                     memoryMode = Prefs.getMemoryMode(context)
                     onSettingsChanged()
                 }) {
@@ -358,6 +447,33 @@ fun SettingsBottomSheet(
                     }
                 }
             )
+
+            // VPN App selector
+            OutlinedCard(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { showVpnPicker = true }
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Какой VPN открывать", style = MaterialTheme.typography.bodyLarge)
+                        val vpnLabel = installedVpns.firstOrNull { it.packageName == vpnPkg }?.label
+                            ?: if (vpnPkg.isBlank()) "Системные настройки VPN" else vpnPkg
+                        Text(
+                            vpnLabel,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    Text("Выбрать", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                }
+            }
 
             Text("Отображение памяти", style = MaterialTheme.typography.labelLarge)
             SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
@@ -399,73 +515,49 @@ fun SettingsBottomSheet(
                 }
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Прятать при музыке, звонке и фонарике", style = MaterialTheme.typography.bodyLarge)
-                    Text(
-                        "Исчезает с пружинкой при работе встроенного островка и возвращается обратно",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Switch(
-                    checked = autoHideBusy,
-                    onCheckedChange = {
-                        autoHideBusy = it
-                        Prefs.setAutoHideBusy(context, it)
-                        onSettingsChanged()
-                    }
-                )
+            Text("Функции в меню островка (можно отключать)", style = MaterialTheme.typography.labelLarge)
+
+            SettingSwitchRow("Плашка погоды", "Показывать погоду в меню", showWeatherCard) {
+                showWeatherCard = it
+                Prefs.setShowWeatherCard(context, it)
+                onSettingsChanged()
+            }
+            SettingSwitchRow("Кнопка фонарика", "Оранжевая кнопка в меню", showTorchBtn) {
+                showTorchBtn = it
+                Prefs.setShowTorchBtn(context, it)
+                onSettingsChanged()
+            }
+            SettingSwitchRow("Кнопка VPN и таймер работы", "Показывает статус и время работы VPN", showVpnBtn) {
+                showVpnBtn = it
+                Prefs.setShowVpnBtn(context, it)
+                onSettingsChanged()
+            }
+            SettingSwitchRow("Секундомер", "Мини-таймер прямо в островке", showStopwatchBtn) {
+                showStopwatchBtn = it
+                Prefs.setShowStopwatchBtn(context, it)
+                onSettingsChanged()
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Значок зарядки ⚡", style = MaterialTheme.typography.bodyLarge)
-                    Text(
-                        "Показывать молнию при подключении кабеля",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Switch(
-                    checked = showCharging,
-                    onCheckedChange = {
-                        showCharging = it
-                        Prefs.setShowCharging(context, it)
-                        onSettingsChanged()
-                    }
-                )
-            }
+            HorizontalDivider()
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+            SettingSwitchRow(
+                "Прятать при музыке, звонке и фонарике",
+                "Исчезает с пружинкой при работе встроенного островка",
+                autoHideBusy
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Пауза при выкл. экране", style = MaterialTheme.typography.bodyLarge)
-                    Text(
-                        "Не тратит заряд, когда телефон в кармане",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Switch(
-                    checked = pauseScreenOff,
-                    onCheckedChange = {
-                        pauseScreenOff = it
-                        Prefs.setPauseScreenOff(context, it)
-                        onSettingsChanged()
-                    }
-                )
+                autoHideBusy = it
+                Prefs.setAutoHideBusy(context, it)
+                onSettingsChanged()
+            }
+            SettingSwitchRow("Значок зарядки ⚡", "Показывать молнию при подключении кабеля", showCharging) {
+                showCharging = it
+                Prefs.setShowCharging(context, it)
+                onSettingsChanged()
+            }
+            SettingSwitchRow("Пауза при выкл. экране", "Не тратит заряд, когда телефон в кармане", pauseScreenOff) {
+                pauseScreenOff = it
+                Prefs.setPauseScreenOff(context, it)
+                onSettingsChanged()
             }
 
             Text("Ширина островка: $widthDp dp", style = MaterialTheme.typography.labelMedium)
@@ -514,5 +606,69 @@ fun SettingsBottomSheet(
 
             Spacer(modifier = Modifier.height(24.dp))
         }
+    }
+
+    if (showVpnPicker) {
+        AlertDialog(
+            onDismissRequest = { showVpnPicker = false },
+            title = { Text("Выберите VPN-приложение") },
+            text = {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    TextButton(
+                        onClick = {
+                            vpnPkg = ""
+                            Prefs.setVpnPackage(context, "")
+                            showVpnPicker = false
+                            onSettingsChanged()
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Системные настройки VPN (по умолчанию)")
+                    }
+                    installedVpns.forEach { item ->
+                        TextButton(
+                            onClick = {
+                                vpnPkg = item.packageName
+                                Prefs.setVpnPackage(context, item.packageName)
+                                showVpnPicker = false
+                                onSettingsChanged()
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("${item.label} (${item.packageName})")
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showVpnPicker = false }) {
+                    Text("Закрыть")
+                }
+            }
+        )
+    }
+}
+
+@Composable
+fun SettingSwitchRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }

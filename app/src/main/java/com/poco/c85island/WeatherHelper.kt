@@ -59,8 +59,10 @@ object WeatherHelper {
                 cached = info
                 cachedCity = city
                 lastFetchMs = System.currentTimeMillis()
+                AppLogger.log(context, "Weather", "Updated: $resolvedCity $temp°C $text")
                 mainHandler.post { callback(info) }
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                AppLogger.error(context, "Weather", "Fetch failed", e)
                 mainHandler.post { callback(cached) }
             }
         }.start()
@@ -102,13 +104,15 @@ object WeatherHelper {
     }
 
     fun openYandexWeather(context: Context) {
-        val pm = context.packageManager
-        val intent = pm.getLaunchIntentForPackage("ru.yandex.weatherplugin")
-            ?: pm.getLaunchIntentForPackage("ru.yandex.searchplugin")
-            ?: Intent(Intent.ACTION_VIEW, Uri.parse("https://yandex.ru/pogoda"))
-        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         try {
+            val pm = context.packageManager
+            val intent = pm.getLaunchIntentForPackage("ru.yandex.weatherplugin")
+                ?: pm.getLaunchIntentForPackage("ru.yandex.searchplugin")
+                ?: Intent(Intent.ACTION_VIEW, Uri.parse("https://yandex.ru/pogoda"))
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             context.startActivity(intent)
-        } catch (_: Exception) {}
+        } catch (e: Exception) {
+            AppLogger.error(context, "Weather", "Open Yandex Weather failed", e)
+        }
     }
 }

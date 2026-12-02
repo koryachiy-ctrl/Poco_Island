@@ -11,6 +11,13 @@
     <queries>
         <package android:name="ru.yandex.weatherplugin" />
         <package android:name="ru.yandex.searchplugin" />
+        <intent>
+            <action android:name="android.net.VpnService" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
     </queries>
 
     <application
