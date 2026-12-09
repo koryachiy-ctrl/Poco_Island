@@ -8,16 +8,31 @@ android {
     namespace = "com.poco.c85island"
     compileSdk = 35
 
+    val ciRun = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0
+
     defaultConfig {
         applicationId = "com.poco.c85island"
         minSdk = 26
         targetSdk = 35
-        versionCode = 7
-        versionName = "2.0"
+        versionCode = 10 + ciRun
+        versionName = "2.5"
+    }
+
+    signingConfigs {
+        create("fixed") {
+            storeFile = file("i4log-signing.jks")
+            storePassword = "i4log2026"
+            keyAlias = "i4log"
+            keyPassword = "i4log2026"
+        }
     }
 
     buildTypes {
+        debug {
+            signingConfig = signingConfigs.getByName("fixed")
+        }
         release {
+            signingConfig = signingConfigs.getByName("fixed")
             isMinifyEnabled = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),

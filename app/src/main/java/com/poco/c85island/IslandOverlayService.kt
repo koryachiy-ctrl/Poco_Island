@@ -12,6 +12,9 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.graphics.Bitmap
+import android.graphics.BitmapShader
+import android.graphics.BlurMaskFilter
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.ColorFilter
@@ -19,6 +22,7 @@ import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PixelFormat
+import android.graphics.RadialGradient
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
@@ -53,11 +57,30 @@ class IslandOverlayService : Service() {
         const val ACTION_UPDATE_SETTINGS = "com.poco.c85island.UPDATE_SETTINGS"
         private const val CHANNEL_ID = "c85_island_channel"
         private const val NOTIF_ID = 1001
+
+        // Shared subtle frosted-glass micro-grain shader
+        private val frostNoiseShader: BitmapShader by lazy {
+            val size = 64
+            val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+            var seed = 1337
+            for (y in 0 until size) {
+                for (x in 0 until size) {
+                    seed = (seed * 1664525 + 1013904223)
+                    val v = (seed ushr 24) and 0xFF
+                    val alpha = if (v > 140) ((v - 140) / 7).coerceIn(0, 18) else 0
+                    bmp.setPixel(x, y, Color.argb(alpha, 235, 245, 255))
+                }
+            }
+            BitmapShader(bmp, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT)
+        }
     }
 
     /**
-     * Liquid Glass drawable inspired by optical glass pills:
-     * translucent dark/tinted body + top glossy reflection + subtle bottom prism refraction + specular rim.
+     * Frosted Liquid Glass drawable strictly inside the Dynamic Island bounds:
+     * - Translucent dark/tinted optical body
+     * - Frosted micro-grain diffusion shader
+     * - Soft blurred internal light diffusion (BlurMaskFilter)
+     * - Top glossy lens reflection + bottom prism refraction + specular rim
      */
     private class LiquidGlassDrawable(
         var cornerRadiusPx: Float,
@@ -67,14 +90,22 @@ class IslandOverlayService : Service() {
         private val strokeWidthPx: Float,
         private val topStrokeColor: Int,
         private val bottomStrokeColor: Int,
-        private val sheenAlpha: Int = 34,
-        private val prismAlpha: Int = 52
+        private val blurGlowPx: Float,
+        private val sheenAlpha: Int = 42,
+        private val prismAlpha: Int = 62
     ) : Drawable() {
 
         private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val frostPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = frostNoiseShader
+        }
+        private val diffusedGlowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            maskFilter = BlurMaskFilter(blurGlowPx.coerceAtLeast(4f), BlurMaskFilter.Blur.NORMAL)
+        }
         private val sheenPaint = Paint(Paint.ANTI_ALIAS_FLAG)
         private val prismPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
+            maskFilter = BlurMaskFilter((blurGlowPx * 0.45f).coerceAtLeast(2f), BlurMaskFilter.Blur.NORMAL)
         }
         private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
@@ -99,23 +130,36 @@ class IslandOverlayService : Service() {
                 Shader.TileMode.CLAMP
             )
 
-            sheenPaint.shader = LinearGradient(
-                0f, 0f, 0f, h * 0.48f,
+            diffusedGlowPaint.shader = RadialGradient(
+                w * 0.28f,
+                h * 0.14f,
+                maxOf(w, h) * 0.72f,
                 intArrayOf(
-                    Color.argb(sheenAlpha, 235, 248, 255),
-                    Color.argb((sheenAlpha * 0.28f).toInt(), 220, 240, 255),
+                    Color.argb(48, 200, 232, 255),
+                    Color.argb(18, 165, 210, 255),
                     Color.TRANSPARENT
                 ),
-                floatArrayOf(0f, 0.5f, 1f),
+                floatArrayOf(0f, 0.45f, 1f),
                 Shader.TileMode.CLAMP
             )
 
-            prismPaint.strokeWidth = strokeWidthPx * 1.6f
+            sheenPaint.shader = LinearGradient(
+                0f, 0f, 0f, h * 0.50f,
+                intArrayOf(
+                    Color.argb(sheenAlpha, 240, 250, 255),
+                    Color.argb((sheenAlpha * 0.30f).toInt(), 215, 238, 255),
+                    Color.TRANSPARENT
+                ),
+                floatArrayOf(0f, 0.52f, 1f),
+                Shader.TileMode.CLAMP
+            )
+
+            prismPaint.strokeWidth = strokeWidthPx * 2.2f
             prismPaint.shader = LinearGradient(
                 0f, 0f, w, 0f,
                 intArrayOf(
                     Color.argb(prismAlpha, 147, 197, 253),
-                    Color.argb((prismAlpha * 0.7f).toInt(), 244, 180, 212),
+                    Color.argb((prismAlpha * 0.75f).toInt(), 244, 180, 212),
                     Color.argb(prismAlpha, 186, 230, 253)
                 ),
                 floatArrayOf(0f, 0.5f, 1f),
@@ -127,7 +171,7 @@ class IslandOverlayService : Service() {
                 0f, 0f, 0f, h,
                 intArrayOf(
                     topStrokeColor,
-                    Color.argb(55, 200, 230, 255),
+                    Color.argb(65, 210, 235, 255),
                     bottomStrokeColor
                 ),
                 floatArrayOf(0f, 0.5f, 1f),
@@ -149,17 +193,23 @@ class IslandOverlayService : Service() {
             canvas.save()
             canvas.clipPath(clipPath)
 
-            // 1. Translucent body
+            // 1. Translucent smoked-glass body
             canvas.drawRoundRect(rectF, r, r, fillPaint)
 
-            // 2. Top optical lens sheen
-            canvas.drawRect(rectF.left, rectF.top, rectF.right, rectF.top + rectF.height() * 0.48f, sheenPaint)
+            // 2. Frosted glass micro-grain diffusion
+            canvas.drawRoundRect(rectF, r, r, frostPaint)
 
-            // 3. Subtle bottom edge prism refraction
-            val inset = strokeWidthPx * 1.4f
+            // 3. Soft blurred internal light diffusion
+            canvas.drawRoundRect(rectF, r, r, diffusedGlowPaint)
+
+            // 4. Top optical lens sheen
+            canvas.drawRect(rectF.left, rectF.top, rectF.right, rectF.top + rectF.height() * 0.50f, sheenPaint)
+
+            // 5. Blurred bottom edge prism refraction
+            val inset = strokeWidthPx * 1.6f
             innerRectF.set(
                 rectF.left + inset,
-                rectF.bottom - rectF.height() * 0.35f,
+                rectF.bottom - rectF.height() * 0.36f,
                 rectF.right - inset,
                 rectF.bottom - inset
             )
@@ -169,12 +219,14 @@ class IslandOverlayService : Service() {
 
             canvas.restore()
 
-            // 4. Crisp outer specular glass rim
+            // 6. Crisp outer specular glass rim
             canvas.drawRoundRect(rectF, r, r, strokePaint)
         }
 
         override fun setAlpha(alpha: Int) {
             fillPaint.alpha = alpha
+            frostPaint.alpha = alpha
+            diffusedGlowPaint.alpha = alpha
             sheenPaint.alpha = alpha
             prismPaint.alpha = alpha
             strokePaint.alpha = alpha
@@ -417,9 +469,9 @@ class IslandOverlayService : Service() {
         val tintColor = parseHexSafe(Prefs.getIslandTintHex(this), Color.BLACK)
         val topFade = Prefs.getTopFadeTransparent(this)
 
-        val menuAlpha = (baseAlpha * 0.80f).coerceIn(0.24f, 0.84f)
-        val topC = if (topFade) withAlpha(tintColor, menuAlpha * 0.38f) else withAlpha(tintColor, menuAlpha * 0.72f)
-        val midC = if (topFade) withAlpha(tintColor, menuAlpha * 0.74f) else withAlpha(tintColor, menuAlpha * 0.86f)
+        val menuAlpha = (baseAlpha * 0.78f).coerceIn(0.22f, 0.82f)
+        val topC = if (topFade) withAlpha(tintColor, menuAlpha * 0.35f) else withAlpha(tintColor, menuAlpha * 0.70f)
+        val midC = if (topFade) withAlpha(tintColor, menuAlpha * 0.72f) else withAlpha(tintColor, menuAlpha * 0.84f)
         val botC = withAlpha(Color.BLACK, menuAlpha)
 
         return LiquidGlassDrawable(
@@ -428,38 +480,41 @@ class IslandOverlayService : Service() {
             midBodyColor = midC,
             bottomBodyColor = botC,
             strokeWidthPx = dpToPxF(1.5f),
-            topStrokeColor = Color.argb(190, 235, 248, 255),
-            bottomStrokeColor = Color.argb(145, 165, 215, 255),
-            sheenAlpha = 36,
-            prismAlpha = 58
+            topStrokeColor = Color.argb(200, 235, 248, 255),
+            bottomStrokeColor = Color.argb(150, 165, 215, 255),
+            blurGlowPx = dpToPxF(14f),
+            sheenAlpha = 44,
+            prismAlpha = 64
         )
     }
 
     private fun createWeatherCardBackground(): LiquidGlassDrawable {
         return LiquidGlassDrawable(
             cornerRadiusPx = dpToPxF(18f),
-            topBodyColor = Color.argb(115, 20, 26, 40),
-            midBodyColor = Color.argb(145, 12, 16, 26),
+            topBodyColor = Color.argb(110, 20, 26, 40),
+            midBodyColor = Color.argb(140, 12, 16, 26),
             bottomBodyColor = Color.argb(165, 6, 8, 14),
             strokeWidthPx = dpToPxF(1.1f),
-            topStrokeColor = Color.argb(150, 225, 244, 255),
-            bottomStrokeColor = Color.argb(100, 147, 197, 253),
-            sheenAlpha = 30,
-            prismAlpha = 38
+            topStrokeColor = Color.argb(160, 225, 244, 255),
+            bottomStrokeColor = Color.argb(105, 147, 197, 253),
+            blurGlowPx = dpToPxF(10f),
+            sheenAlpha = 34,
+            prismAlpha = 42
         )
     }
 
     private fun createMenuTileBackground(fillColor: Int, borderAccent: Int): LiquidGlassDrawable {
         return LiquidGlassDrawable(
             cornerRadiusPx = dpToPxF(16f),
-            topBodyColor = withAlpha(fillColor, 0.56f),
-            midBodyColor = withAlpha(fillColor, 0.74f),
-            bottomBodyColor = withAlpha(fillColor, 0.88f),
+            topBodyColor = withAlpha(fillColor, 0.54f),
+            midBodyColor = withAlpha(fillColor, 0.72f),
+            bottomBodyColor = withAlpha(fillColor, 0.86f),
             strokeWidthPx = dpToPxF(1.1f),
-            topStrokeColor = Color.argb(155, 235, 248, 255),
+            topStrokeColor = Color.argb(165, 235, 248, 255),
             bottomStrokeColor = borderAccent,
-            sheenAlpha = 32,
-            prismAlpha = 42
+            blurGlowPx = dpToPxF(8f),
+            sheenAlpha = 36,
+            prismAlpha = 46
         )
     }
 
@@ -479,8 +534,9 @@ class IslandOverlayService : Service() {
             strokeWidthPx = dpToPxF(1f),
             topStrokeColor = Color.argb(160, 225, 245, 255),
             bottomStrokeColor = Color.argb(110, 147, 197, 253),
-            sheenAlpha = 32,
-            prismAlpha = 36
+            blurGlowPx = dpToPxF(6f),
+            sheenAlpha = 34,
+            prismAlpha = 38
         )
     }
 
@@ -1178,7 +1234,6 @@ class IslandOverlayService : Service() {
         val targetY = dpToPx(Prefs.getOffsetYDp(this) + 48)
         val targetRadius = dpToPx(28).toFloat()
 
-        // Liquid Glass strictly inside the Dynamic Island menu (no FLAG_BLUR_BEHIND on screen)
         val glassBg = createLiquidGlassMenuBackground(startRadius)
         glassBgDrawable = glassBg
         root.background = glassBg
