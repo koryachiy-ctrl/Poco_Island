@@ -18,14 +18,21 @@ object BankHelper {
         val icon: Drawable? = null
     )
 
+    private val bankKeywords = listOf(
+        "bank", "банк", "sber", "tinkoff", "tbank", "alfa",
+        "vtb", "gazprom", "raiffeisen", "sovcom", "uralsib",
+        "rosbank", "psbank", "otpbank", "pochtabank", "yoo"
+    )
+
     fun findInstalledBankApps(context: Context): List<BankAppItem> {
-        return findAllLaunchableApps(context).filter { item ->
-            item.packageName.contains("bank", ignoreCase = true) ||
-                item.label.contains("bank", ignoreCase = true)
+        return findAllLaunchableApps(context, loadIcons = true).filter { item ->
+            val pkg = item.packageName.lowercase()
+            val lbl = item.label.lowercase()
+            bankKeywords.any { kw -> pkg.contains(kw) || lbl.contains(kw) }
         }
     }
 
-    fun findAllLaunchableApps(context: Context): List<BankAppItem> {
+    fun findAllLaunchableApps(context: Context, loadIcons: Boolean = true): List<BankAppItem> {
         val result = mutableListOf<BankAppItem>()
         val seen = HashSet<String>()
         try {
@@ -38,7 +45,7 @@ object BankHelper {
                 val pkg = ri.activityInfo?.packageName ?: continue
                 if (pkg == context.packageName || !seen.add(pkg)) continue
                 val label = ri.loadLabel(pm)?.toString()?.trim().orEmpty().ifBlank { pkg }
-                val icon = try { ri.loadIcon(pm) } catch (_: Exception) { null }
+                val icon = if (loadIcons) try { ri.loadIcon(pm) } catch (_: Exception) { null } else null
                 result.add(BankAppItem(label = label, packageName = pkg, icon = icon))
             }
 
@@ -53,7 +60,7 @@ object BankHelper {
                 } catch (_: Exception) {
                     pkg
                 }
-                val icon = try { pm.getApplicationIcon(app) } catch (_: Exception) { null }
+                val icon = if (loadIcons) try { pm.getApplicationIcon(app) } catch (_: Exception) { null } else null
                 result.add(BankAppItem(label = label, packageName = pkg, icon = icon))
             }
         } catch (e: Exception) {
@@ -136,10 +143,6 @@ object BankHelper {
         }
     }
 
-    /**
-     * Converts any accent or icon color into a deep, slightly-black dark tint
-     * suitable for a glass tile in the menu.
-     */
     fun toDarkTileTint(baseColor: Int): Int {
         val r = (Color.red(baseColor) * 0.24f + 6f * 0.76f).toInt().coerceIn(8, 62)
         val g = (Color.green(baseColor) * 0.24f + 7f * 0.76f).toInt().coerceIn(8, 62)

@@ -593,7 +593,7 @@ class IslandOverlayService : Service() {
         val bankScroll = ScrollView(this).apply {
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
+                dpToPx(240)
             )
             isVerticalScrollBarEnabled = false
         }
@@ -806,12 +806,37 @@ class IslandOverlayService : Service() {
 
         if (banks.isEmpty()) {
             val emptyTv = TextView(this).apply {
-                text = "Приложения с «bank» в пакете не найдены. Назначьте любое приложение в настройках."
+                text = "Банки не найдены автоматически. Нажмите ниже, чтобы выбрать любое приложение в настройках."
                 setTextColor(Color.parseColor("#94A3B8"))
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-                setPadding(dpToPx(8), dpToPx(12), dpToPx(8), dpToPx(12))
+                setPadding(dpToPx(8), dpToPx(10), dpToPx(8), dpToPx(10))
             }
+            val openSetBtn = FrameLayout(this).apply {
+                background = createBankItemBackground()
+                setPadding(dpToPx(14), dpToPx(10), dpToPx(14), dpToPx(10))
+                setOnClickListener {
+                    collapseMenuImmediate()
+                    val intent = Intent(this@IslandOverlayService, MainActivity::class.java).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    startActivity(intent)
+                }
+            }
+            val btnTv = TextView(this).apply {
+                text = "Открыть настройки"
+                setTextColor(Color.WHITE)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                gravity = Gravity.CENTER
+                layoutParams = FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.WRAP_CONTENT,
+                    Gravity.CENTER
+                )
+            }
+            openSetBtn.addView(btnTv)
             list.addView(emptyTv)
+            list.addView(openSetBtn)
             return
         }
 
@@ -874,14 +899,7 @@ class IslandOverlayService : Service() {
 
         isBankMenuOpen = true
         populateBankChooserList()
-
-        val targetW = dpToPx(312)
-        bankCol.measure(
-            View.MeasureSpec.makeMeasureSpec(targetW, View.MeasureSpec.EXACTLY),
-            View.MeasureSpec.makeMeasureSpec(dpToPx(320), View.MeasureSpec.AT_MOST)
-        )
-        val targetH = bankCol.measuredHeight.coerceIn(dpToPx(120), dpToPx(320))
-        val startH = root.height.coerceAtLeast(dpToPx(80))
+        AppLogger.log(this, "Bank", "Opened bank chooser menu")
 
         mainCol.animate().cancel()
         bankCol.animate().cancel()
@@ -890,32 +908,22 @@ class IslandOverlayService : Service() {
         mainCol.visibility = View.GONE
         bankCol.visibility = View.VISIBLE
         bankCol.alpha = 0f
-        bankCol.translationY = -dpToPx(8).toFloat()
+        bankCol.translationY = 0f
 
-        morphAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 280L
-            interpolator = fluidExpandInterpolator
-            addUpdateListener { anim ->
-                val t = anim.animatedValue as Float
-                params.height = (startH + (targetH - startH) * t).toInt()
-                bankCol.alpha = t
-                bankCol.translationY = -dpToPx(8) * (1f - t)
-                try {
-                    if (root.isAttachedToWindow) windowManager.updateViewLayout(root, params)
-                } catch (_: Exception) {}
+        params.width = dpToPx(312)
+        params.height = WindowManager.LayoutParams.WRAP_CONTENT
+        try {
+            if (root.isAttachedToWindow) {
+                windowManager.updateViewLayout(root, params)
+                root.requestLayout()
             }
-            addListener(object : AnimatorListenerAdapter() {
-                override fun onAnimationEnd(animation: Animator) {
-                    params.height = targetH
-                    bankCol.alpha = 1f
-                    bankCol.translationY = 0f
-                    try {
-                        if (root.isAttachedToWindow) windowManager.updateViewLayout(root, params)
-                    } catch (_: Exception) {}
-                }
-            })
-            start()
-        }
+        } catch (_: Exception) {}
+
+        bankCol.animate()
+            .alpha(1f)
+            .setDuration(220L)
+            .setInterpolator(fluidExpandInterpolator)
+            .start()
     }
 
     private fun switchFromBankMenuToMain() {
@@ -925,44 +933,29 @@ class IslandOverlayService : Service() {
         val bankCol = bankMenuCol ?: return
 
         isBankMenuOpen = false
-        val targetW = dpToPx(312)
-        mainCol.measure(
-            View.MeasureSpec.makeMeasureSpec(targetW, View.MeasureSpec.EXACTLY),
-            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
-        )
-        val targetH = mainCol.measuredHeight.coerceAtLeast(dpToPx(140))
-        val startH = root.height.coerceAtLeast(dpToPx(120))
-
+        mainCol.animate().cancel()
+        bankCol.animate().cancel()
         morphAnimator?.cancel()
+
         bankCol.visibility = View.GONE
         mainCol.visibility = View.VISIBLE
         mainCol.alpha = 0f
-        mainCol.translationY = -dpToPx(6).toFloat()
+        mainCol.translationY = 0f
 
-        morphAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 260L
-            interpolator = fluidExpandInterpolator
-            addUpdateListener { anim ->
-                val t = anim.animatedValue as Float
-                params.height = (startH + (targetH - startH) * t).toInt()
-                mainCol.alpha = t
-                mainCol.translationY = -dpToPx(6) * (1f - t)
-                try {
-                    if (root.isAttachedToWindow) windowManager.updateViewLayout(root, params)
-                } catch (_: Exception) {}
+        params.width = dpToPx(312)
+        params.height = WindowManager.LayoutParams.WRAP_CONTENT
+        try {
+            if (root.isAttachedToWindow) {
+                windowManager.updateViewLayout(root, params)
+                root.requestLayout()
             }
-            addListener(object : AnimatorListenerAdapter() {
-                override fun onAnimationEnd(animation: Animator) {
-                    params.height = WindowManager.LayoutParams.WRAP_CONTENT
-                    mainCol.alpha = 1f
-                    mainCol.translationY = 0f
-                    try {
-                        if (root.isAttachedToWindow) windowManager.updateViewLayout(root, params)
-                    } catch (_: Exception) {}
-                }
-            })
-            start()
-        }
+        } catch (_: Exception) {}
+
+        mainCol.animate()
+            .alpha(1f)
+            .setDuration(220L)
+            .setInterpolator(fluidExpandInterpolator)
+            .start()
     }
 
     private fun expandMenu() {

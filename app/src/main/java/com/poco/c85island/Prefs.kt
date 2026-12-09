@@ -145,7 +145,7 @@ object Prefs {
     }
 
     fun getIslandAlphaPercent(context: Context): Int =
-        prefs(context).getInt("island_alpha_percent", 78)
+        prefs(context).getInt("island_alpha_percent", 100)
 
     fun setIslandAlphaPercent(context: Context, value: Int) {
         prefs(context).edit().putInt("island_alpha_percent", value.coerceIn(15, 100)).apply()
@@ -159,7 +159,7 @@ object Prefs {
     }
 
     fun getTopFadeTransparent(context: Context): Boolean =
-        prefs(context).getBoolean("top_fade_transparent", true)
+        prefs(context).getBoolean("top_fade_transparent", false)
 
     fun setTopFadeTransparent(context: Context, value: Boolean) {
         prefs(context).edit().putBoolean("top_fade_transparent", value).apply()
@@ -223,9 +223,9 @@ object Prefs {
             .putBoolean("show_bank_btn", true)
             .putBoolean("show_quick_access", true)
             .putBoolean("bank_multi_mode", false)
-            .putInt("island_alpha_percent", 78)
+            .putInt("island_alpha_percent", 100)
             .putString("island_tint_hex", "#000000")
-            .putBoolean("top_fade_transparent", true)
+            .putBoolean("top_fade_transparent", false)
             .putString("memory_mode", MODE_RAM)
             .apply()
     }

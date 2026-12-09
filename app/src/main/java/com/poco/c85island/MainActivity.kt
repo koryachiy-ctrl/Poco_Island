@@ -50,7 +50,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -454,8 +457,22 @@ fun SettingsBottomSheet(
     var showQuickAppPicker by remember { mutableStateOf(false) }
     var colorEditIndex by remember { mutableIntStateOf(-1) }
 
-    val installedVpns = remember { VpnHelper.findInstalledVpnApps(context) }
-    var allApps by remember { mutableStateOf(BankHelper.findAllLaunchableApps(context)) }
+    val scope = rememberCoroutineScope()
+    var installedVpns by remember { mutableStateOf<List<VpnHelper.VpnAppItem>>(emptyList()) }
+    var allApps by remember { mutableStateOf<List<BankHelper.BankAppItem>>(emptyList()) }
+    var isAppsLoading by remember { mutableStateOf(true) }
+
+    LaunchedEffect(Unit) {
+        withContext(Dispatchers.IO) {
+            val vpns = VpnHelper.findInstalledVpnApps(context)
+            val apps = BankHelper.findAllLaunchableApps(context, loadIcons = false)
+            withContext(Dispatchers.Main) {
+                installedVpns = vpns
+                allApps = apps
+                isAppsLoading = false
+            }
+        }
+    }
 
     val darkTints = listOf(
         "#000000" to "Чёрный",
@@ -669,7 +686,6 @@ fun SettingsBottomSheet(
             if (quickApps.size < Prefs.MAX_QUICK_ACCESS) {
                 FilledTonalButton(
                     onClick = {
-                        allApps = BankHelper.findAllLaunchableApps(context)
                         showQuickAppPicker = true
                     },
                     modifier = Modifier.fillMaxWidth()
@@ -748,7 +764,6 @@ fun SettingsBottomSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable {
-                        allApps = BankHelper.findAllLaunchableApps(context)
                         showBankPicker = true
                     }
             ) {
@@ -1032,7 +1047,7 @@ fun SettingsBottomSheet(
             },
             dismissButton = {
                 TextButton(onClick = {
-                    allApps = BankHelper.findAllLaunchableApps(context)
+                    scope.launch(Dispatchers.IO) { val apps = BankHelper.findAllLaunchableApps(context, loadIcons = false); withContext(Dispatchers.Main) { allApps = apps } }
                 }) {
                     Text("Обновить")
                 }
