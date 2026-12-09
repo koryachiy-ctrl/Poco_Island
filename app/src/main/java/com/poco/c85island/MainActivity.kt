@@ -231,8 +231,8 @@ fun MainScreen() {
 
                         val baseAlpha = previewAlpha / 100f
                         val tint = parseHexColorSafe(previewTintHex)
-                        val topC = if (previewTopFade) tint.copy(alpha = baseAlpha * 0.40f) else tint.copy(alpha = baseAlpha)
-                        val botC = Color.Black.copy(alpha = baseAlpha)
+                        val topC = if (previewTopFade) Color.Black.copy(alpha = baseAlpha * 0.45f) else Color.Black.copy(alpha = baseAlpha)
+                        val botC = tint.copy(alpha = baseAlpha)
 
                         Row(
                             modifier = Modifier
@@ -267,7 +267,7 @@ fun MainScreen() {
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            "Стеклянное меню • Плашки • Быстрый доступ",
+                            "Глубокий чёрный • Градиент • Быстрый доступ",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -538,7 +538,7 @@ fun SettingsBottomSheet(
                 }
             }
 
-            Text("Стеклянный фон и цвет островка", style = MaterialTheme.typography.labelLarge)
+            Text("Глубокий чёрный градиент и прозрачность", style = MaterialTheme.typography.labelLarge)
 
             Text("Непрозрачность фона: $alphaPercent%", style = MaterialTheme.typography.labelMedium)
             Slider(
@@ -553,7 +553,7 @@ fun SettingsBottomSheet(
 
             SettingSwitchRow(
                 "Плавный градиент сверху вниз",
-                "От стеклянного прозрачного верха к глубокому чёрному низу",
+                "От полупрозрачного чёрного верха к выбранному цвету",
                 topFade
             ) {
                 topFade = it

@@ -12,22 +12,9 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.graphics.Bitmap
-import android.graphics.BitmapShader
-import android.graphics.BlurMaskFilter
-import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.ColorFilter
-import android.graphics.LinearGradient
-import android.graphics.Paint
-import android.graphics.Path
 import android.graphics.PixelFormat
-import android.graphics.RadialGradient
-import android.graphics.Rect
-import android.graphics.RectF
-import android.graphics.Shader
 import android.graphics.Typeface
-import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
@@ -57,190 +44,6 @@ class IslandOverlayService : Service() {
         const val ACTION_UPDATE_SETTINGS = "com.poco.c85island.UPDATE_SETTINGS"
         private const val CHANNEL_ID = "c85_island_channel"
         private const val NOTIF_ID = 1001
-
-        // Shared subtle frosted-glass micro-grain shader
-        private val frostNoiseShader: BitmapShader by lazy {
-            val size = 64
-            val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-            var seed = 1337
-            for (y in 0 until size) {
-                for (x in 0 until size) {
-                    seed = (seed * 1664525 + 1013904223)
-                    val v = (seed ushr 24) and 0xFF
-                    val alpha = if (v > 140) ((v - 140) / 7).coerceIn(0, 18) else 0
-                    bmp.setPixel(x, y, Color.argb(alpha, 235, 245, 255))
-                }
-            }
-            BitmapShader(bmp, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT)
-        }
-    }
-
-    /**
-     * Frosted Liquid Glass drawable strictly inside the Dynamic Island bounds:
-     * - Translucent dark/tinted optical body
-     * - Frosted micro-grain diffusion shader
-     * - Soft blurred internal light diffusion (BlurMaskFilter)
-     * - Top glossy lens reflection + bottom prism refraction + specular rim
-     */
-    private class LiquidGlassDrawable(
-        var cornerRadiusPx: Float,
-        private val topBodyColor: Int,
-        private val midBodyColor: Int,
-        private val bottomBodyColor: Int,
-        private val strokeWidthPx: Float,
-        private val topStrokeColor: Int,
-        private val bottomStrokeColor: Int,
-        private val blurGlowPx: Float,
-        private val sheenAlpha: Int = 42,
-        private val prismAlpha: Int = 62
-    ) : Drawable() {
-
-        private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-        private val frostPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            shader = frostNoiseShader
-        }
-        private val diffusedGlowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            maskFilter = BlurMaskFilter(blurGlowPx.coerceAtLeast(4f), BlurMaskFilter.Blur.NORMAL)
-        }
-        private val sheenPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-        private val prismPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            maskFilter = BlurMaskFilter((blurGlowPx * 0.45f).coerceAtLeast(2f), BlurMaskFilter.Blur.NORMAL)
-        }
-        private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-        }
-        private val rectF = RectF()
-        private val innerRectF = RectF()
-        private val clipPath = Path()
-
-        override fun onBoundsChange(bounds: Rect) {
-            super.onBoundsChange(bounds)
-            rebuildShaders(bounds)
-        }
-
-        private fun rebuildShaders(b: Rect) {
-            val w = b.width().toFloat().coerceAtLeast(1f)
-            val h = b.height().toFloat().coerceAtLeast(1f)
-
-            fillPaint.shader = LinearGradient(
-                0f, 0f, 0f, h,
-                intArrayOf(topBodyColor, midBodyColor, bottomBodyColor),
-                floatArrayOf(0f, 0.55f, 1f),
-                Shader.TileMode.CLAMP
-            )
-
-            diffusedGlowPaint.shader = RadialGradient(
-                w * 0.28f,
-                h * 0.14f,
-                maxOf(w, h) * 0.72f,
-                intArrayOf(
-                    Color.argb(48, 200, 232, 255),
-                    Color.argb(18, 165, 210, 255),
-                    Color.TRANSPARENT
-                ),
-                floatArrayOf(0f, 0.45f, 1f),
-                Shader.TileMode.CLAMP
-            )
-
-            sheenPaint.shader = LinearGradient(
-                0f, 0f, 0f, h * 0.50f,
-                intArrayOf(
-                    Color.argb(sheenAlpha, 240, 250, 255),
-                    Color.argb((sheenAlpha * 0.30f).toInt(), 215, 238, 255),
-                    Color.TRANSPARENT
-                ),
-                floatArrayOf(0f, 0.52f, 1f),
-                Shader.TileMode.CLAMP
-            )
-
-            prismPaint.strokeWidth = strokeWidthPx * 2.2f
-            prismPaint.shader = LinearGradient(
-                0f, 0f, w, 0f,
-                intArrayOf(
-                    Color.argb(prismAlpha, 147, 197, 253),
-                    Color.argb((prismAlpha * 0.75f).toInt(), 244, 180, 212),
-                    Color.argb(prismAlpha, 186, 230, 253)
-                ),
-                floatArrayOf(0f, 0.5f, 1f),
-                Shader.TileMode.CLAMP
-            )
-
-            strokePaint.strokeWidth = strokeWidthPx
-            strokePaint.shader = LinearGradient(
-                0f, 0f, 0f, h,
-                intArrayOf(
-                    topStrokeColor,
-                    Color.argb(65, 210, 235, 255),
-                    bottomStrokeColor
-                ),
-                floatArrayOf(0f, 0.5f, 1f),
-                Shader.TileMode.CLAMP
-            )
-        }
-
-        override fun draw(canvas: Canvas) {
-            val b = bounds
-            if (b.isEmpty) return
-            val half = strokeWidthPx / 2f
-            rectF.set(b.left + half, b.top + half, b.right - half, b.bottom - half)
-            val maxR = (minOf(rectF.width(), rectF.height()) / 2f).coerceAtLeast(0f)
-            val r = cornerRadiusPx.coerceAtMost(maxR)
-
-            clipPath.reset()
-            clipPath.addRoundRect(rectF, r, r, Path.Direction.CW)
-
-            canvas.save()
-            canvas.clipPath(clipPath)
-
-            // 1. Translucent smoked-glass body
-            canvas.drawRoundRect(rectF, r, r, fillPaint)
-
-            // 2. Frosted glass micro-grain diffusion
-            canvas.drawRoundRect(rectF, r, r, frostPaint)
-
-            // 3. Soft blurred internal light diffusion
-            canvas.drawRoundRect(rectF, r, r, diffusedGlowPaint)
-
-            // 4. Top optical lens sheen
-            canvas.drawRect(rectF.left, rectF.top, rectF.right, rectF.top + rectF.height() * 0.50f, sheenPaint)
-
-            // 5. Blurred bottom edge prism refraction
-            val inset = strokeWidthPx * 1.6f
-            innerRectF.set(
-                rectF.left + inset,
-                rectF.bottom - rectF.height() * 0.36f,
-                rectF.right - inset,
-                rectF.bottom - inset
-            )
-            if (innerRectF.height() > 2f) {
-                canvas.drawRoundRect(innerRectF, (r - inset).coerceAtLeast(0f), (r - inset).coerceAtLeast(0f), prismPaint)
-            }
-
-            canvas.restore()
-
-            // 6. Crisp outer specular glass rim
-            canvas.drawRoundRect(rectF, r, r, strokePaint)
-        }
-
-        override fun setAlpha(alpha: Int) {
-            fillPaint.alpha = alpha
-            frostPaint.alpha = alpha
-            diffusedGlowPaint.alpha = alpha
-            sheenPaint.alpha = alpha
-            prismPaint.alpha = alpha
-            strokePaint.alpha = alpha
-            invalidateSelf()
-        }
-
-        override fun setColorFilter(colorFilter: ColorFilter?) {
-            fillPaint.colorFilter = colorFilter
-            strokePaint.colorFilter = colorFilter
-            invalidateSelf()
-        }
-
-        @Deprecated("Deprecated in Java")
-        override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
     }
 
     private lateinit var windowManager: WindowManager
@@ -248,8 +51,7 @@ class IslandOverlayService : Service() {
     private lateinit var cameraManager: CameraManager
 
     private var rootContainer: FrameLayout? = null
-    private var compactBgDrawable: GradientDrawable? = null
-    private var glassBgDrawable: LiquidGlassDrawable? = null
+    private var cardBgDrawable: GradientDrawable? = null
 
     private var compactRow: LinearLayout? = null
     private var expandedCol: LinearLayout? = null
@@ -424,19 +226,12 @@ class IslandOverlayService : Service() {
             resources.displayMetrics
         ).toInt()
 
-    private fun dpToPxF(dp: Float): Float =
-        TypedValue.applyDimension(
-            TypedValue.COMPLEX_UNIT_DIP,
-            dp,
-            resources.displayMetrics
-        )
-
     private fun withAlpha(baseColor: Int, alpha01: Float): Int {
         val a = (255 * alpha01.coerceIn(0f, 1f)).toInt()
         return Color.argb(a, Color.red(baseColor), Color.green(baseColor), Color.blue(baseColor))
     }
 
-    private fun parseHexSafe(hex: String, fallback: Int = Color.parseColor("#1A2233")): Int {
+    private fun parseHexSafe(hex: String, fallback: Int = Color.BLACK): Int {
         return try {
             Color.parseColor(hex)
         } catch (_: Exception) {
@@ -444,114 +239,82 @@ class IslandOverlayService : Service() {
         }
     }
 
-    private fun createCompactBackground(radiusPx: Float): GradientDrawable {
+    /**
+     * Deep black background with smooth gradient: deep black -> selected color.
+     */
+    private fun createIslandBackground(radiusPx: Float): GradientDrawable {
         val baseAlpha = Prefs.getIslandAlphaPercent(this) / 100f
-        val tintColor = parseHexSafe(Prefs.getIslandTintHex(this), Color.BLACK)
+        val selectedColor = parseHexSafe(Prefs.getIslandTintHex(this), Color.BLACK)
         val topFade = Prefs.getTopFadeTransparent(this)
 
-        val topColor = if (topFade) withAlpha(tintColor, baseAlpha * 0.40f) else withAlpha(tintColor, baseAlpha)
-        val midColor = if (topFade) withAlpha(tintColor, baseAlpha * 0.88f) else withAlpha(tintColor, baseAlpha)
-        val bottomColor = withAlpha(Color.BLACK, baseAlpha)
-        val strokeColor = withAlpha(Color.parseColor("#2A2D36"), baseAlpha.coerceAtLeast(0.35f))
+        val topBlack = if (topFade) withAlpha(Color.BLACK, baseAlpha * 0.45f) else withAlpha(Color.BLACK, baseAlpha)
+        val midBlack = if (topFade) withAlpha(Color.BLACK, baseAlpha * 0.90f) else withAlpha(Color.BLACK, baseAlpha)
+        val bottomSelected = withAlpha(selectedColor, baseAlpha)
+        val border = withAlpha(Color.parseColor("#242832"), baseAlpha.coerceAtLeast(0.40f))
 
         return GradientDrawable(
             GradientDrawable.Orientation.TOP_BOTTOM,
-            intArrayOf(topColor, midColor, bottomColor)
+            intArrayOf(topBlack, midBlack, bottomSelected)
         ).apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = radiusPx
-            setStroke(dpToPx(1), strokeColor)
+            setStroke(dpToPx(1), border)
         }
     }
 
-    private fun createLiquidGlassMenuBackground(radiusPx: Float): LiquidGlassDrawable {
-        val baseAlpha = Prefs.getIslandAlphaPercent(this) / 100f
-        val tintColor = parseHexSafe(Prefs.getIslandTintHex(this), Color.BLACK)
-        val topFade = Prefs.getTopFadeTransparent(this)
-
-        val menuAlpha = (baseAlpha * 0.78f).coerceIn(0.22f, 0.82f)
-        val topC = if (topFade) withAlpha(tintColor, menuAlpha * 0.35f) else withAlpha(tintColor, menuAlpha * 0.70f)
-        val midC = if (topFade) withAlpha(tintColor, menuAlpha * 0.72f) else withAlpha(tintColor, menuAlpha * 0.84f)
-        val botC = withAlpha(Color.BLACK, menuAlpha)
-
-        return LiquidGlassDrawable(
-            cornerRadiusPx = radiusPx,
-            topBodyColor = topC,
-            midBodyColor = midC,
-            bottomBodyColor = botC,
-            strokeWidthPx = dpToPxF(1.5f),
-            topStrokeColor = Color.argb(200, 235, 248, 255),
-            bottomStrokeColor = Color.argb(150, 165, 215, 255),
-            blurGlowPx = dpToPxF(14f),
-            sheenAlpha = 44,
-            prismAlpha = 64
-        )
+    private fun createWeatherCardBackground(): GradientDrawable {
+        return GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(
+                Color.parseColor("#08090C"),
+                Color.parseColor("#111622")
+            )
+        ).apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = dpToPx(18).toFloat()
+            setStroke(dpToPx(1), Color.parseColor("#232836"))
+        }
     }
 
-    private fun createWeatherCardBackground(): LiquidGlassDrawable {
-        return LiquidGlassDrawable(
-            cornerRadiusPx = dpToPxF(18f),
-            topBodyColor = Color.argb(110, 20, 26, 40),
-            midBodyColor = Color.argb(140, 12, 16, 26),
-            bottomBodyColor = Color.argb(165, 6, 8, 14),
-            strokeWidthPx = dpToPxF(1.1f),
-            topStrokeColor = Color.argb(160, 225, 244, 255),
-            bottomStrokeColor = Color.argb(105, 147, 197, 253),
-            blurGlowPx = dpToPxF(10f),
-            sheenAlpha = 34,
-            prismAlpha = 42
-        )
+    private fun createMenuTileBackground(bottomTintColor: Int, borderColor: Int): GradientDrawable {
+        return GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(
+                Color.parseColor("#050608"),
+                bottomTintColor
+            )
+        ).apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = dpToPx(16).toFloat()
+            setStroke(dpToPx(1), borderColor)
+        }
     }
 
-    private fun createMenuTileBackground(fillColor: Int, borderAccent: Int): LiquidGlassDrawable {
-        return LiquidGlassDrawable(
-            cornerRadiusPx = dpToPxF(16f),
-            topBodyColor = withAlpha(fillColor, 0.54f),
-            midBodyColor = withAlpha(fillColor, 0.72f),
-            bottomBodyColor = withAlpha(fillColor, 0.86f),
-            strokeWidthPx = dpToPxF(1.1f),
-            topStrokeColor = Color.argb(165, 235, 248, 255),
-            bottomStrokeColor = borderAccent,
-            blurGlowPx = dpToPxF(8f),
-            sheenAlpha = 36,
-            prismAlpha = 46
-        )
-    }
-
-    private fun createBankItemBackground(): LiquidGlassDrawable {
+    private fun createBankItemBackground(): GradientDrawable {
         return createMenuTileBackground(
-            Color.parseColor("#0D121D"),
-            Color.argb(120, 147, 197, 253)
+            Color.parseColor("#0E1320"),
+            Color.parseColor("#262D3D")
         )
     }
 
-    private fun createBackChipBackground(): LiquidGlassDrawable {
-        return LiquidGlassDrawable(
-            cornerRadiusPx = 999f,
-            topBodyColor = Color.argb(120, 26, 34, 52),
-            midBodyColor = Color.argb(150, 18, 24, 38),
-            bottomBodyColor = Color.argb(175, 12, 16, 26),
-            strokeWidthPx = dpToPxF(1f),
-            topStrokeColor = Color.argb(160, 225, 245, 255),
-            bottomStrokeColor = Color.argb(110, 147, 197, 253),
-            blurGlowPx = dpToPxF(6f),
-            sheenAlpha = 34,
-            prismAlpha = 38
-        )
+    private fun createBackChipBackground(): GradientDrawable {
+        return GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = 999f
+            setColor(Color.parseColor("#141824"))
+            setStroke(dpToPx(1), Color.parseColor("#2A3142"))
+        }
     }
 
-    /**
-     * Action tile ("плашка"): emoji/icon strictly on the LEFT, title strictly in the CENTER.
-     */
     private fun createCenteredActionTile(
         drawableRes: Int,
         initialTitle: String,
-        fillHex: String,
-        borderAccent: Int,
+        bottomHex: String,
+        borderColor: Int,
         onClick: () -> Unit
     ): Pair<FrameLayout, TextView> {
         val tile = FrameLayout(this).apply {
-            background = createMenuTileBackground(Color.parseColor(fillHex), borderAccent)
+            background = createMenuTileBackground(Color.parseColor(bottomHex), borderColor)
             setPadding(dpToPx(14), dpToPx(10), dpToPx(14), dpToPx(10))
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
@@ -592,8 +355,8 @@ class IslandOverlayService : Service() {
 
     private fun createIslandView() {
         val compactRadius = dpToPx(Prefs.getHeightDp(this)) / 2f
-        val bg = createCompactBackground(compactRadius)
-        compactBgDrawable = bg
+        val bg = createIslandBackground(compactRadius)
+        cardBgDrawable = bg
 
         val root = FrameLayout(this).apply {
             background = bg
@@ -649,7 +412,7 @@ class IslandOverlayService : Service() {
             true
         }
 
-        // 2. Expanded Liquid Glass Menu
+        // 2. Expanded Deep Black Menu
         val expanded = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dpToPx(14), dpToPx(14), dpToPx(14), dpToPx(12))
@@ -704,16 +467,16 @@ class IslandOverlayService : Service() {
         val (rowTorch, tLabel) = createCenteredActionTile(
             drawableRes = R.drawable.emoji_flashlight,
             initialTitle = "Фонарик: Выкл",
-            fillHex = "#16120B",
-            borderAccent = Color.argb(125, 245, 158, 11),
+            bottomHex = "#161109",
+            borderColor = Color.argb(95, 245, 158, 11),
             onClick = { toggleTorch() }
         )
 
         val (rowVpn, vLabel) = createCenteredActionTile(
             drawableRes = R.drawable.emoji_vpn,
             initialTitle = "VPN: Выкл",
-            fillHex = "#0C111B",
-            borderAccent = Color.argb(115, 148, 163, 184),
+            bottomHex = "#0B1018",
+            borderColor = Color.argb(85, 100, 116, 139),
             onClick = {
                 collapseMenuImmediate()
                 VpnHelper.openConfiguredVpn(this@IslandOverlayService)
@@ -723,8 +486,8 @@ class IslandOverlayService : Service() {
         val (rowBank, bLabel) = createCenteredActionTile(
             drawableRes = R.drawable.emoji_bank,
             initialTitle = "Банк",
-            fillHex = "#0A1224",
-            borderAccent = Color.argb(135, 96, 165, 250),
+            bottomHex = "#0A1224",
+            borderColor = Color.argb(105, 59, 130, 246),
             onClick = { handleBankButtonClick() }
         )
 
@@ -765,7 +528,7 @@ class IslandOverlayService : Service() {
             setPadding(dpToPx(4), dpToPx(4), 0, 0)
         }
         val footerStats = TextView(this).apply {
-            setTextColor(Color.parseColor("#94A3B8"))
+            setTextColor(Color.parseColor("#8A909E"))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
@@ -817,7 +580,7 @@ class IslandOverlayService : Service() {
         }
         val backBtn = TextView(this).apply {
             text = "← Назад"
-            setTextColor(Color.parseColor("#BAE6FD"))
+            setTextColor(Color.parseColor("#93C5FD"))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             background = createBackChipBackground()
@@ -1234,9 +997,9 @@ class IslandOverlayService : Service() {
         val targetY = dpToPx(Prefs.getOffsetYDp(this) + 48)
         val targetRadius = dpToPx(28).toFloat()
 
-        val glassBg = createLiquidGlassMenuBackground(startRadius)
-        glassBgDrawable = glassBg
-        root.background = glassBg
+        val bg = createIslandBackground(startRadius)
+        cardBgDrawable = bg
+        root.background = bg
         root.alpha = 0.25f
 
         mainCol.visibility = View.VISIBLE
@@ -1261,8 +1024,7 @@ class IslandOverlayService : Service() {
                 params.height = (startH + (targetH - startH) * t).toInt()
                 params.y = (startY + (targetY - startY) * t).toInt()
 
-                glassBg.cornerRadiusPx = startRadius + (targetRadius - startRadius) * t
-                glassBg.invalidateSelf()
+                bg.cornerRadius = startRadius + (targetRadius - startRadius) * t
                 root.alpha = 0.25f + 0.75f * t
 
                 compact.alpha = (1f - t * 3.5f).coerceIn(0f, 1f)
@@ -1284,8 +1046,7 @@ class IslandOverlayService : Service() {
                     params.width = targetW
                     params.height = WindowManager.LayoutParams.WRAP_CONTENT
                     params.y = targetY
-                    glassBg.cornerRadiusPx = targetRadius
-                    glassBg.invalidateSelf()
+                    bg.cornerRadius = targetRadius
                     try {
                         if (root.isAttachedToWindow) windowManager.updateViewLayout(root, params)
                     } catch (_: Exception) {}
@@ -1313,8 +1074,8 @@ class IslandOverlayService : Service() {
         val targetY = dpToPx(Prefs.getOffsetYDp(this))
         val targetRadius = targetH / 2f
 
-        val glassBg = glassBgDrawable ?: createLiquidGlassMenuBackground(startRadius)
-        glassBgDrawable = glassBg
+        val bg = cardBgDrawable ?: createIslandBackground(startRadius)
+        cardBgDrawable = bg
 
         compact.visibility = View.VISIBLE
         compact.alpha = 0f
@@ -1328,8 +1089,7 @@ class IslandOverlayService : Service() {
                 params.height = (startH + (targetH - startH) * t).toInt()
                 params.y = (startY + (targetY - startY) * t).toInt()
 
-                glassBg.cornerRadiusPx = startRadius + (targetRadius - startRadius) * t
-                glassBg.invalidateSelf()
+                bg.cornerRadius = startRadius + (targetRadius - startRadius) * t
 
                 activePanel?.alpha = (1f - t * 2.4f).coerceIn(0f, 1f)
                 compact.alpha = ((t - 0.45f) / 0.55f).coerceIn(0f, 1f)
@@ -1369,8 +1129,8 @@ class IslandOverlayService : Service() {
         val compactW = dpToPx(Prefs.getWidthDp(this))
         val compactH = dpToPx(Prefs.getHeightDp(this))
         val compactRadius = compactH / 2f
-        val bg = createCompactBackground(compactRadius)
-        compactBgDrawable = bg
+        val bg = createIslandBackground(compactRadius)
+        cardBgDrawable = bg
         root.background = bg
 
         params.width = compactW
@@ -1473,8 +1233,8 @@ class IslandOverlayService : Service() {
     }
 
     private fun updateTorchUi() {
-        val fill = if (isSystemTorchOn) Color.parseColor("#2B1B07") else Color.parseColor("#16120B")
-        val border = if (isSystemTorchOn) Color.argb(175, 245, 158, 11) else Color.argb(120, 245, 158, 11)
+        val fill = if (isSystemTorchOn) Color.parseColor("#2B1B07") else Color.parseColor("#161109")
+        val border = if (isSystemTorchOn) Color.argb(155, 245, 158, 11) else Color.argb(95, 245, 158, 11)
         torchRowView?.background = createMenuTileBackground(fill, border)
         torchLabel?.text = if (isSystemTorchOn) "Фонарик: Вкл" else "Фонарик: Выкл"
     }
@@ -1482,7 +1242,7 @@ class IslandOverlayService : Service() {
     private fun updateBankUi() {
         bankRowView?.background = createMenuTileBackground(
             Color.parseColor("#0A1224"),
-            Color.argb(135, 96, 165, 250)
+            Color.argb(105, 59, 130, 246)
         )
         if (Prefs.getBankMultiMode(this)) {
             bankLabel?.text = "Банки: Открыть меню"
@@ -1508,13 +1268,13 @@ class IslandOverlayService : Service() {
                 val uptime = SystemClock.elapsedRealtime() - vpnConnectedSinceMs
                 vpnRowView?.background = createMenuTileBackground(
                     Color.parseColor("#081E14"),
-                    Color.argb(155, 34, 197, 94)
+                    Color.argb(135, 34, 197, 94)
                 )
                 vpnLabel?.text = "VPN: Вкл • ${SystemStatsHelper.formatDuration(uptime)}"
             } else {
                 vpnRowView?.background = createMenuTileBackground(
-                    Color.parseColor("#0C111B"),
-                    Color.argb(115, 148, 163, 184)
+                    Color.parseColor("#0B1018"),
+                    Color.argb(85, 100, 116, 139)
                 )
                 vpnLabel?.text = "VPN: Выкл (открыть)"
             }
@@ -1524,19 +1284,18 @@ class IslandOverlayService : Service() {
     private fun applyLayoutSettings() {
         val root = rootContainer ?: return
         val params = layoutParams ?: return
-        if (!isExpanded) {
+        val radius = if (!isExpanded) {
             params.width = dpToPx(Prefs.getWidthDp(this))
             params.height = dpToPx(Prefs.getHeightDp(this))
             params.y = dpToPx(Prefs.getOffsetYDp(this))
-            val bg = createCompactBackground(params.height / 2f)
-            compactBgDrawable = bg
-            root.background = bg
+            params.height / 2f
         } else {
             params.y = dpToPx(Prefs.getOffsetYDp(this) + 48)
-            val glassBg = createLiquidGlassMenuBackground(dpToPxF(28f))
-            glassBgDrawable = glassBg
-            root.background = glassBg
+            dpToPx(28).toFloat()
         }
+        val bg = createIslandBackground(radius)
+        cardBgDrawable = bg
+        root.background = bg
         params.x = dpToPx(Prefs.getOffsetXDp(this))
         try {
             if (root.isAttachedToWindow) windowManager.updateViewLayout(root, params)
