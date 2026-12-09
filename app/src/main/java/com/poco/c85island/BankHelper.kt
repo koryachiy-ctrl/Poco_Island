@@ -3,7 +3,12 @@ package com.poco.c85island
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.drawable.Drawable
+import kotlin.math.max
+import kotlin.math.min
 
 object BankHelper {
 
@@ -57,16 +62,96 @@ object BankHelper {
         return result.sortedBy { it.label.lowercase() }
     }
 
+    fun getAppLabelAndIcon(context: Context, packageName: String): Pair<String, Drawable?> {
+        return try {
+            val pm = context.packageManager
+            val appInfo = pm.getApplicationInfo(packageName, 0)
+            val label = pm.getApplicationLabel(appInfo).toString().trim().ifBlank { packageName }
+            val icon = try { pm.getApplicationIcon(appInfo) } catch (_: Exception) { null }
+            label to icon
+        } catch (_: Exception) {
+            packageName to null
+        }
+    }
+
     fun getSelectedBankLabel(context: Context): String {
         val pkg = Prefs.getBankPackage(context)
         if (pkg.isBlank()) return ""
+        return getAppLabelAndIcon(context, pkg).first
+    }
+
+    fun extractVibrantColorFromIcon(drawable: Drawable?): Int {
+        if (drawable == null) return Color.parseColor("#1A2233")
         return try {
-            val pm = context.packageManager
-            val appInfo = pm.getApplicationInfo(pkg, 0)
-            pm.getApplicationLabel(appInfo).toString()
+            val size = 24
+            val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(bmp)
+            drawable.setBounds(0, 0, size, size)
+            drawable.draw(canvas)
+
+            var sumR = 0L
+            var sumG = 0L
+            var sumB = 0L
+            var count = 0L
+
+            var fallbackR = 0L
+            var fallbackG = 0L
+            var fallbackB = 0L
+            var fallbackCount = 0L
+
+            for (y in 0 until size) {
+                for (x in 0 until size) {
+                    val px = bmp.getPixel(x, y)
+                    val a = Color.alpha(px)
+                    if (a < 90) continue
+                    val r = Color.red(px)
+                    val g = Color.green(px)
+                    val b = Color.blue(px)
+                    fallbackR += r
+                    fallbackG += g
+                    fallbackB += b
+                    fallbackCount++
+
+                    val maxC = max(r, max(g, b))
+                    val minC = min(r, min(g, b))
+                    val sat = maxC - minC
+                    val lum = (r + g + b) / 3
+                    if (sat >= 28 && lum in 30..238) {
+                        sumR += r
+                        sumG += g
+                        sumB += b
+                        count++
+                    }
+                }
+            }
+            bmp.recycle()
+
+            when {
+                count > 0 -> Color.rgb((sumR / count).toInt(), (sumG / count).toInt(), (sumB / count).toInt())
+                fallbackCount > 0 -> Color.rgb((fallbackR / fallbackCount).toInt(), (fallbackG / fallbackCount).toInt(), (fallbackB / fallbackCount).toInt())
+                else -> Color.parseColor("#1A2233")
+            }
         } catch (_: Exception) {
-            pkg
+            Color.parseColor("#1A2233")
         }
+    }
+
+    /**
+     * Converts any accent or icon color into a deep, slightly-black dark tint
+     * suitable for a glass tile in the menu.
+     */
+    fun toDarkTileTint(baseColor: Int): Int {
+        val r = (Color.red(baseColor) * 0.24f + 6f * 0.76f).toInt().coerceIn(8, 62)
+        val g = (Color.green(baseColor) * 0.24f + 7f * 0.76f).toInt().coerceIn(8, 62)
+        val b = (Color.blue(baseColor) * 0.24f + 10f * 0.76f).toInt().coerceIn(10, 68)
+        return Color.rgb(r, g, b)
+    }
+
+    fun toTileBorderColor(baseColor: Int): Int {
+        val r = (Color.red(baseColor) * 0.65f + 255f * 0.35f).toInt().coerceIn(60, 255)
+        val g = (Color.green(baseColor) * 0.65f + 255f * 0.35f).toInt().coerceIn(60, 255)
+        val b = (Color.blue(baseColor) * 0.65f + 255f * 0.35f).toInt().coerceIn(60, 255)
+        return Color.argb(95, r, g, b)
     }
 
     fun openBankApp(context: Context, packageName: String): Boolean {
@@ -75,7 +160,7 @@ object BankHelper {
             if (launch != null) {
                 launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 context.startActivity(launch)
-                AppLogger.log(context, "Bank", "Opened app as bank: $packageName")
+                AppLogger.log(context, "Bank", "Opened app: $packageName")
                 true
             } else {
                 AppLogger.error(context, "Bank", "No launch intent for $packageName")

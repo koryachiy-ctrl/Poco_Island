@@ -24,6 +24,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.SystemClock
+import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.MotionEvent
@@ -65,16 +66,16 @@ class IslandOverlayService : Service() {
     private var weatherDescTv: TextView? = null
 
     private var torchRowView: LinearLayout? = null
-    private var torchPill: FrameLayout? = null
     private var torchLabel: TextView? = null
 
     private var vpnRowView: LinearLayout? = null
-    private var vpnPill: FrameLayout? = null
     private var vpnLabel: TextView? = null
 
     private var bankRowView: LinearLayout? = null
-    private var bankPill: FrameLayout? = null
     private var bankLabel: TextView? = null
+
+    private var quickAccessSection: LinearLayout? = null
+    private var quickAccessList: LinearLayout? = null
 
     private var statsFooterText: TextView? = null
     private var layoutParams: WindowManager.LayoutParams? = null
@@ -184,6 +185,7 @@ class IslandOverlayService : Service() {
             applyLayoutSettings()
             applyModuleVisibility()
             updateBankUi()
+            populateQuickAccessTiles()
             val curCity = Prefs.getCity(this)
             if (curCity != lastWeatherCity) {
                 lastWeatherCity = curCity
@@ -229,27 +231,48 @@ class IslandOverlayService : Service() {
         return Color.argb(a, Color.red(baseColor), Color.green(baseColor), Color.blue(baseColor))
     }
 
-    private fun createIslandBackground(radiusPx: Float): GradientDrawable {
-        val baseAlpha = Prefs.getIslandAlphaPercent(this) / 100f
-        val tintColor = try {
-            Color.parseColor(Prefs.getIslandTintHex(this))
+    private fun parseHexSafe(hex: String, fallback: Int = Color.parseColor("#1A2233")): Int {
+        return try {
+            Color.parseColor(hex)
         } catch (_: Exception) {
-            Color.BLACK
+            fallback
         }
+    }
+
+    private fun createIslandBackground(radiusPx: Float, glassMenu: Boolean = false): GradientDrawable {
+        val baseAlpha = Prefs.getIslandAlphaPercent(this) / 100f
+        val tintColor = parseHexSafe(Prefs.getIslandTintHex(this), Color.BLACK)
         val topFade = Prefs.getTopFadeTransparent(this)
 
-        val topColor = if (topFade) withAlpha(tintColor, baseAlpha * 0.40f) else withAlpha(tintColor, baseAlpha)
-        val midColor = if (topFade) withAlpha(tintColor, baseAlpha * 0.88f) else withAlpha(tintColor, baseAlpha)
-        val bottomColor = withAlpha(Color.BLACK, baseAlpha)
-        val strokeColor = withAlpha(Color.parseColor("#2A2D36"), baseAlpha.coerceAtLeast(0.35f))
+        return if (glassMenu) {
+            val menuAlpha = (baseAlpha * 0.86f).coerceIn(0.28f, 0.88f)
+            val topColor = if (topFade) withAlpha(tintColor, menuAlpha * 0.42f) else withAlpha(tintColor, menuAlpha * 0.78f)
+            val midColor = if (topFade) withAlpha(tintColor, menuAlpha * 0.78f) else withAlpha(tintColor, menuAlpha * 0.88f)
+            val bottomColor = withAlpha(Color.BLACK, menuAlpha)
+            val glassBorder = Color.argb((76 * baseAlpha.coerceAtLeast(0.45f)).toInt(), 255, 255, 255)
 
-        return GradientDrawable(
-            GradientDrawable.Orientation.TOP_BOTTOM,
-            intArrayOf(topColor, midColor, bottomColor)
-        ).apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = radiusPx
-            setStroke(dpToPx(1), strokeColor)
+            GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(topColor, midColor, bottomColor)
+            ).apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = radiusPx
+                setStroke(dpToPx(1), glassBorder)
+            }
+        } else {
+            val topColor = if (topFade) withAlpha(tintColor, baseAlpha * 0.40f) else withAlpha(tintColor, baseAlpha)
+            val midColor = if (topFade) withAlpha(tintColor, baseAlpha * 0.88f) else withAlpha(tintColor, baseAlpha)
+            val bottomColor = withAlpha(Color.BLACK, baseAlpha)
+            val strokeColor = withAlpha(Color.parseColor("#2A2D36"), baseAlpha.coerceAtLeast(0.35f))
+
+            GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(topColor, midColor, bottomColor)
+            ).apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = radiusPx
+                setStroke(dpToPx(1), strokeColor)
+            }
         }
     }
 
@@ -257,13 +280,27 @@ class IslandOverlayService : Service() {
         return GradientDrawable(
             GradientDrawable.Orientation.TOP_BOTTOM,
             intArrayOf(
-                Color.parseColor("#11131A"),
-                Color.parseColor("#08090D")
+                Color.argb(145, 18, 22, 34),
+                Color.argb(180, 9, 11, 18)
             )
         ).apply {
             shape = GradientDrawable.RECTANGLE
-            cornerRadius = dpToPx(20).toFloat()
-            setStroke(dpToPx(1), Color.parseColor("#222633"))
+            cornerRadius = dpToPx(18).toFloat()
+            setStroke(dpToPx(1), Color.argb(52, 255, 255, 255))
+        }
+    }
+
+    private fun createMenuTileBackground(fillColor: Int, borderColor: Int): GradientDrawable {
+        return GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(
+                withAlpha(fillColor, 0.74f),
+                withAlpha(fillColor, 0.90f)
+            )
+        ).apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = dpToPx(16).toFloat()
+            setStroke(dpToPx(1), borderColor)
         }
     }
 
@@ -271,36 +308,64 @@ class IslandOverlayService : Service() {
         return GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = dpToPx(16).toFloat()
-            setColor(Color.parseColor("#0D0F14"))
-            setStroke(dpToPx(1), Color.parseColor("#222632"))
+            setColor(Color.argb(195, 13, 15, 20))
+            setStroke(dpToPx(1), Color.argb(52, 255, 255, 255))
         }
     }
 
-    private fun createPillColor(hex: String): GradientDrawable {
+    private fun createBackChipBackground(): GradientDrawable {
         return GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = 999f
-            setColor(Color.parseColor(hex))
+            setColor(Color.argb(180, 22, 26, 36))
+            setStroke(dpToPx(1), Color.argb(50, 255, 255, 255))
         }
     }
 
-    private fun makeEmojiPill(drawableRes: Int, bgHex: String): FrameLayout {
-        val pill = FrameLayout(this).apply {
-            background = createPillColor(bgHex)
-            layoutParams = LinearLayout.LayoutParams(dpToPx(72), dpToPx(34))
+    private fun createActionTile(
+        drawableRes: Int,
+        initialTitle: String,
+        fillHex: String,
+        borderColor: Int,
+        onClick: () -> Unit
+    ): Pair<LinearLayout, TextView> {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = createMenuTileBackground(Color.parseColor(fillHex), borderColor)
+            setPadding(dpToPx(12), dpToPx(10), dpToPx(12), dpToPx(10))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                bottomMargin = dpToPx(8)
+            }
+            setOnClickListener { onClick() }
         }
         val icon = ImageView(this).apply {
             setImageResource(drawableRes)
             scaleType = ImageView.ScaleType.FIT_CENTER
-            layoutParams = FrameLayout.LayoutParams(dpToPx(22), dpToPx(22), Gravity.CENTER)
+            layoutParams = LinearLayout.LayoutParams(dpToPx(22), dpToPx(22)).apply {
+                marginEnd = dpToPx(12)
+            }
         }
-        pill.addView(icon)
-        return pill
+        val label = TextView(this).apply {
+            text = initialTitle
+            setTextColor(Color.parseColor("#F1F5F9"))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        row.addView(icon)
+        row.addView(label)
+        return row to label
     }
 
     private fun createIslandView() {
         val compactRadius = dpToPx(Prefs.getHeightDp(this)) / 2f
-        val bg = createIslandBackground(compactRadius)
+        val bg = createIslandBackground(compactRadius, glassMenu = false)
         cardBgDrawable = bg
 
         val root = FrameLayout(this).apply {
@@ -357,10 +422,10 @@ class IslandOverlayService : Service() {
             true
         }
 
-        // 2. Expanded Main Menu
+        // 2. Expanded Glass Menu
         val expanded = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dpToPx(16), dpToPx(16), dpToPx(16), dpToPx(12))
+            setPadding(dpToPx(14), dpToPx(14), dpToPx(14), dpToPx(12))
             visibility = View.GONE
             layoutParams = FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
@@ -373,12 +438,12 @@ class IslandOverlayService : Service() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             background = createWeatherCardBackground()
-            setPadding(dpToPx(14), dpToPx(12), dpToPx(14), dpToPx(12))
+            setPadding(dpToPx(14), dpToPx(11), dpToPx(14), dpToPx(11))
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply {
-                bottomMargin = dpToPx(12)
+                bottomMargin = dpToPx(10)
             }
             setOnClickListener {
                 collapseMenuImmediate()
@@ -400,7 +465,7 @@ class IslandOverlayService : Service() {
         }
         val wDesc = TextView(this).apply {
             text = "${Prefs.getCity(this@IslandOverlayService)} • Загрузка...\nОткрыть Яндекс Погоду"
-            setTextColor(Color.parseColor("#C8D4EA"))
+            setTextColor(Color.parseColor("#CBD5E1"))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
@@ -408,73 +473,71 @@ class IslandOverlayService : Service() {
         weatherCard.addView(wTemp)
         weatherCard.addView(wDesc)
 
-        // Row 1: Flashlight (Emoji)
-        val rowTorch = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, 0, 0, dpToPx(10))
-        }
-        val tPill = makeEmojiPill(R.drawable.emoji_flashlight, "#FF9800")
-        val tLabel = TextView(this).apply {
-            text = "Фонарик: Выкл"
-            setTextColor(Color.parseColor("#E8EAF0"))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            setPadding(dpToPx(14), 0, 0, 0)
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        }
-        rowTorch.addView(tPill)
-        rowTorch.addView(tLabel)
-        rowTorch.setOnClickListener { toggleTorch() }
+        // Tiles (плашки) without bright pills
+        val (rowTorch, tLabel) = createActionTile(
+            drawableRes = R.drawable.emoji_flashlight,
+            initialTitle = "Фонарик: Выкл",
+            fillHex = "#16120B",
+            borderColor = Color.argb(85, 245, 158, 11),
+            onClick = { toggleTorch() }
+        )
 
-        // Row 2: VPN (Emoji)
-        val rowVpn = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, 0, 0, dpToPx(10))
-        }
-        val vPill = makeEmojiPill(R.drawable.emoji_vpn, "#1E293B")
-        val vLabel = TextView(this).apply {
-            text = "VPN: Выкл"
-            setTextColor(Color.parseColor("#E8EAF0"))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            setPadding(dpToPx(14), 0, 0, 0)
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        }
-        rowVpn.addView(vPill)
-        rowVpn.addView(vLabel)
-        rowVpn.setOnClickListener {
-            collapseMenuImmediate()
-            VpnHelper.openConfiguredVpn(this@IslandOverlayService)
-        }
+        val (rowVpn, vLabel) = createActionTile(
+            drawableRes = R.drawable.emoji_vpn,
+            initialTitle = "VPN: Выкл",
+            fillHex = "#0C111B",
+            borderColor = Color.argb(80, 100, 116, 139),
+            onClick = {
+                collapseMenuImmediate()
+                VpnHelper.openConfiguredVpn(this@IslandOverlayService)
+            }
+        )
 
-        // Row 3: Bank (Emoji)
-        val rowBank = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, 0, 0, dpToPx(10))
+        val (rowBank, bLabel) = createActionTile(
+            drawableRes = R.drawable.emoji_bank,
+            initialTitle = "Банк",
+            fillHex = "#0A1224",
+            borderColor = Color.argb(95, 59, 130, 246),
+            onClick = { handleBankButtonClick() }
+        )
+
+        // Quick Access ("Быстрый доступ", max 3 apps)
+        val qaSection = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                topMargin = dpToPx(2)
+            }
         }
-        val bPill = makeEmojiPill(R.drawable.emoji_bank, "#2563EB")
-        val bLabel = TextView(this).apply {
-            text = "Банк"
-            setTextColor(Color.parseColor("#E8EAF0"))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+        val qaHeader = TextView(this).apply {
+            text = "БЫСТРЫЙ ДОСТУП"
+            setTextColor(Color.parseColor("#94A3B8"))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            setPadding(dpToPx(14), 0, 0, 0)
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            letterSpacing = 0.08f
+            setPadding(dpToPx(4), dpToPx(2), 0, dpToPx(6))
         }
-        rowBank.addView(bPill)
-        rowBank.addView(bLabel)
-        rowBank.setOnClickListener { handleBankButtonClick() }
+        val qaList = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        }
+        qaSection.addView(qaHeader)
+        qaSection.addView(qaList)
 
         // Bottom row: stats + gear
         val bottomRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            setPadding(dpToPx(4), dpToPx(4), 0, 0)
         }
         val footerStats = TextView(this).apply {
-            setTextColor(Color.parseColor("#8A909E"))
+            setTextColor(Color.parseColor("#94A3B8"))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
@@ -498,6 +561,7 @@ class IslandOverlayService : Service() {
         expanded.addView(rowTorch)
         expanded.addView(rowVpn)
         expanded.addView(rowBank)
+        expanded.addView(qaSection)
         expanded.addView(bottomRow)
 
         // 3. Multi-Bank Chooser Panel
@@ -528,7 +592,7 @@ class IslandOverlayService : Service() {
             setTextColor(Color.parseColor("#93C5FD"))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            background = createPillColor("#161A24")
+            background = createBackChipBackground()
             setPadding(dpToPx(12), dpToPx(6), dpToPx(12), dpToPx(6))
             setOnClickListener { switchFromBankMenuToMain() }
         }
@@ -587,22 +651,23 @@ class IslandOverlayService : Service() {
         weatherDescTv = wDesc
 
         torchRowView = rowTorch
-        torchPill = tPill
         torchLabel = tLabel
 
         vpnRowView = rowVpn
-        vpnPill = vPill
         vpnLabel = vLabel
 
         bankRowView = rowBank
-        bankPill = bPill
         bankLabel = bLabel
+
+        quickAccessSection = qaSection
+        quickAccessList = qaList
 
         statsFooterText = footerStats
         layoutParams = params
 
         updateTorchUi()
         updateBankUi()
+        populateQuickAccessTiles()
         applyModuleVisibility()
         try {
             windowManager.addView(root, params)
@@ -616,6 +681,77 @@ class IslandOverlayService : Service() {
         torchRowView?.visibility = if (Prefs.getShowTorchBtn(this)) View.VISIBLE else View.GONE
         vpnRowView?.visibility = if (Prefs.getShowVpnBtn(this)) View.VISIBLE else View.GONE
         bankRowView?.visibility = if (Prefs.getShowBankBtn(this)) View.VISIBLE else View.GONE
+        val hasQuickApps = Prefs.getQuickAccessApps(this).isNotEmpty()
+        quickAccessSection?.visibility = if (Prefs.getShowQuickAccess(this) && hasQuickApps) View.VISIBLE else View.GONE
+    }
+
+    private fun populateQuickAccessTiles() {
+        val list = quickAccessList ?: return
+        list.removeAllViews()
+
+        val enabled = Prefs.getShowQuickAccess(this)
+        val entries = Prefs.getQuickAccessApps(this)
+        if (!enabled || entries.isEmpty()) {
+            quickAccessSection?.visibility = View.GONE
+            return
+        }
+        quickAccessSection?.visibility = View.VISIBLE
+
+        entries.take(Prefs.MAX_QUICK_ACCESS).forEach { entry ->
+            val (label, icon) = BankHelper.getAppLabelAndIcon(this, entry.packageName)
+            val baseColor = if (entry.customColorHex.isNotBlank()) {
+                parseHexSafe(entry.customColorHex, BankHelper.extractVibrantColorFromIcon(icon))
+            } else {
+                BankHelper.extractVibrantColorFromIcon(icon)
+            }
+            val darkFill = BankHelper.toDarkTileTint(baseColor)
+            val border = BankHelper.toTileBorderColor(baseColor)
+
+            val tile = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                background = createMenuTileBackground(darkFill, border)
+                setPadding(dpToPx(12), dpToPx(9), dpToPx(12), dpToPx(9))
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    bottomMargin = dpToPx(8)
+                }
+                setOnClickListener {
+                    collapseMenuImmediate()
+                    if (!BankHelper.openBankApp(this@IslandOverlayService, entry.packageName)) {
+                        Toast.makeText(this@IslandOverlayService, "Не удалось открыть $label", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+
+            val iconView = ImageView(this).apply {
+                if (icon != null) {
+                    setImageDrawable(icon)
+                } else {
+                    setImageResource(R.drawable.ic_island_gear)
+                }
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                layoutParams = LinearLayout.LayoutParams(dpToPx(24), dpToPx(24)).apply {
+                    marginEnd = dpToPx(12)
+                }
+            }
+
+            val nameTv = TextView(this).apply {
+                text = label
+                setTextColor(Color.parseColor("#F1F5F9"))
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            }
+
+            tile.addView(iconView)
+            tile.addView(nameTv)
+            list.addView(tile)
+        }
     }
 
     private fun refreshWeatherCard(force: Boolean = false) {
@@ -847,8 +983,10 @@ class IslandOverlayService : Service() {
         isBankMenuOpen = false
         bankMenuCol?.visibility = View.GONE
 
+        populateQuickAccessTiles()
         applyModuleVisibility()
         updateBankUi()
+        updateTorchUi()
         updateStats()
         refreshWeatherCard(force = false)
 
@@ -864,9 +1002,9 @@ class IslandOverlayService : Service() {
         )
         val targetH = mainCol.measuredHeight.coerceAtLeast(dpToPx(140))
         val targetY = dpToPx(Prefs.getOffsetYDp(this) + 48)
-        val targetRadius = dpToPx(28).toFloat()
+        val targetRadius = dpToPx(26).toFloat()
 
-        val bg = createIslandBackground(startRadius)
+        val bg = createIslandBackground(startRadius, glassMenu = true)
         cardBgDrawable = bg
         root.background = bg
         root.alpha = 0.25f
@@ -880,6 +1018,15 @@ class IslandOverlayService : Service() {
             WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH or
             WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
             WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            try {
+                if (windowManager.isCrossWindowBlurEnabled) {
+                    params.flags = params.flags or WindowManager.LayoutParams.FLAG_BLUR_BEHIND
+                    params.blurBehindRadius = dpToPx(22)
+                }
+            } catch (_: Exception) {}
+        }
 
         handler.removeCallbacks(updateRunnable)
         handler.post(updateRunnable)
@@ -937,14 +1084,14 @@ class IslandOverlayService : Service() {
         val startW = root.width.coerceAtLeast(dpToPx(312))
         val startH = root.height.coerceAtLeast(dpToPx(120))
         val startY = params.y
-        val startRadius = dpToPx(28).toFloat()
+        val startRadius = dpToPx(26).toFloat()
 
         val targetW = dpToPx(Prefs.getWidthDp(this))
         val targetH = dpToPx(Prefs.getHeightDp(this))
         val targetY = dpToPx(Prefs.getOffsetYDp(this))
         val targetRadius = targetH / 2f
 
-        val bg = cardBgDrawable ?: createIslandBackground(startRadius)
+        val bg = cardBgDrawable ?: createIslandBackground(startRadius, glassMenu = true)
         cardBgDrawable = bg
 
         compact.visibility = View.VISIBLE
@@ -1000,7 +1147,7 @@ class IslandOverlayService : Service() {
         val compactW = dpToPx(Prefs.getWidthDp(this))
         val compactH = dpToPx(Prefs.getHeightDp(this))
         val compactRadius = compactH / 2f
-        val bg = createIslandBackground(compactRadius)
+        val bg = createIslandBackground(compactRadius, glassMenu = false)
         cardBgDrawable = bg
         root.background = bg
 
@@ -1011,6 +1158,12 @@ class IslandOverlayService : Service() {
             WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
             WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
             WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            try {
+                params.blurBehindRadius = 0
+            } catch (_: Exception) {}
+        }
 
         try {
             if (root.isAttachedToWindow) windowManager.updateViewLayout(root, params)
@@ -1104,17 +1257,21 @@ class IslandOverlayService : Service() {
     }
 
     private fun updateTorchUi() {
-        torchPill?.background = createPillColor(if (isSystemTorchOn) "#FF9800" else "#2B2114")
+        val fill = if (isSystemTorchOn) Color.parseColor("#2B1B07") else Color.parseColor("#16120B")
+        val border = if (isSystemTorchOn) Color.argb(145, 245, 158, 11) else Color.argb(85, 245, 158, 11)
+        torchRowView?.background = createMenuTileBackground(fill, border)
         torchLabel?.text = if (isSystemTorchOn) "Фонарик: Вкл" else "Фонарик: Выкл"
     }
 
     private fun updateBankUi() {
+        bankRowView?.background = createMenuTileBackground(
+            Color.parseColor("#0A1224"),
+            Color.argb(95, 59, 130, 246)
+        )
         if (Prefs.getBankMultiMode(this)) {
-            bankPill?.background = createPillColor("#2563EB")
             bankLabel?.text = "Банки: Открыть меню"
         } else {
             val label = BankHelper.getSelectedBankLabel(this)
-            bankPill?.background = createPillColor("#2563EB")
             bankLabel?.text = if (label.isNotBlank()) "Банк: $label" else "Банк: Выбрать"
         }
     }
@@ -1133,10 +1290,16 @@ class IslandOverlayService : Service() {
         if (isExpanded) {
             if (active) {
                 val uptime = SystemClock.elapsedRealtime() - vpnConnectedSinceMs
-                vpnPill?.background = createPillColor("#16A34A")
+                vpnRowView?.background = createMenuTileBackground(
+                    Color.parseColor("#081E14"),
+                    Color.argb(135, 34, 197, 94)
+                )
                 vpnLabel?.text = "VPN: Вкл • ${SystemStatsHelper.formatDuration(uptime)}"
             } else {
-                vpnPill?.background = createPillColor("#1E293B")
+                vpnRowView?.background = createMenuTileBackground(
+                    Color.parseColor("#0C111B"),
+                    Color.argb(80, 100, 116, 139)
+                )
                 vpnLabel?.text = "VPN: Выкл (открыть)"
             }
         }
@@ -1152,9 +1315,9 @@ class IslandOverlayService : Service() {
             params.height / 2f
         } else {
             params.y = dpToPx(Prefs.getOffsetYDp(this) + 48)
-            dpToPx(28).toFloat()
+            dpToPx(26).toFloat()
         }
-        val bg = createIslandBackground(radius)
+        val bg = createIslandBackground(radius, glassMenu = isExpanded)
         cardBgDrawable = bg
         root.background = bg
         params.x = dpToPx(Prefs.getOffsetXDp(this))

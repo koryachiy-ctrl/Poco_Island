@@ -29,7 +29,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.BugReport
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
@@ -43,6 +46,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -263,7 +267,7 @@ fun MainScreen() {
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            "Глубокий чёрный стиль • Банк, погода, фонарик и VPN",
+                            "Стеклянное меню • Плашки • Быстрый доступ",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -439,11 +443,16 @@ fun SettingsBottomSheet(
     var showBankBtn by remember { mutableStateOf(Prefs.getShowBankBtn(context)) }
     var bankMultiMode by remember { mutableStateOf(Prefs.getBankMultiMode(context)) }
     var bankPkg by remember { mutableStateOf(Prefs.getBankPackage(context)) }
+    var showQuickAccess by remember { mutableStateOf(Prefs.getShowQuickAccess(context)) }
+    var quickApps by remember { mutableStateOf(Prefs.getQuickAccessApps(context)) }
     var memoryMode by remember { mutableStateOf(Prefs.getMemoryMode(context)) }
     var city by remember { mutableStateOf(Prefs.getCity(context)) }
     var vpnPkg by remember { mutableStateOf(Prefs.getVpnPackage(context)) }
+
     var showVpnPicker by remember { mutableStateOf(false) }
     var showBankPicker by remember { mutableStateOf(false) }
+    var showQuickAppPicker by remember { mutableStateOf(false) }
+    var colorEditIndex by remember { mutableIntStateOf(-1) }
 
     val installedVpns = remember { VpnHelper.findInstalledVpnApps(context) }
     var allApps by remember { mutableStateOf(BankHelper.findAllLaunchableApps(context)) }
@@ -455,6 +464,18 @@ fun SettingsBottomSheet(
         "#0C0914" to "Индиго",
         "#040E0B" to "Изумруд",
         "#12060A" to "Бордо"
+    )
+
+    val quickColorPresets = listOf(
+        "" to "Авто (из иконки)",
+        "#1D4ED8" to "Синий",
+        "#16A34A" to "Зелёный",
+        "#D97706" to "Янтарь",
+        "#DC2626" to "Красный",
+        "#7C3AED" to "Фиолетовый",
+        "#0891B2" to "Бирюза",
+        "#DB2777" to "Розовый",
+        "#334155" to "Графит"
     )
 
     ModalBottomSheet(onDismissRequest = onDismiss) {
@@ -488,6 +509,7 @@ fun SettingsBottomSheet(
                     showTorchBtn = Prefs.getShowTorchBtn(context)
                     showVpnBtn = Prefs.getShowVpnBtn(context)
                     showBankBtn = Prefs.getShowBankBtn(context)
+                    showQuickAccess = Prefs.getShowQuickAccess(context)
                     bankMultiMode = Prefs.getBankMultiMode(context)
                     memoryMode = Prefs.getMemoryMode(context)
                     onSettingsChanged()
@@ -516,7 +538,7 @@ fun SettingsBottomSheet(
                 }
             }
 
-            Text("Цвет и прозрачность островка", style = MaterialTheme.typography.labelLarge)
+            Text("Стеклянный фон и цвет островка", style = MaterialTheme.typography.labelLarge)
 
             Text("Непрозрачность фона: $alphaPercent%", style = MaterialTheme.typography.labelMedium)
             Slider(
@@ -531,7 +553,7 @@ fun SettingsBottomSheet(
 
             SettingSwitchRow(
                 "Плавный градиент сверху вниз",
-                "От полупрозрачного верха к глубокому чёрному низу",
+                "От стеклянного прозрачного верха к глубокому чёрному низу",
                 topFade
             ) {
                 topFade = it
@@ -566,6 +588,95 @@ fun SettingsBottomSheet(
                         },
                         label = { Text(label) }
                     )
+                }
+            }
+
+            HorizontalDivider()
+
+            Text("Быстрый доступ (до 3 приложений)", style = MaterialTheme.typography.labelLarge)
+
+            SettingSwitchRow(
+                "Показывать «Быстрый доступ»",
+                "Плашки своих приложений с оттенком от их иконки",
+                showQuickAccess
+            ) {
+                showQuickAccess = it
+                Prefs.setShowQuickAccess(context, it)
+                onSettingsChanged()
+            }
+
+            quickApps.forEachIndexed { index, entry ->
+                val (appLabel, appIcon) = remember(entry.packageName) {
+                    BankHelper.getAppLabelAndIcon(context, entry.packageName)
+                }
+                val resolvedDarkColorInt = remember(entry.packageName, entry.customColorHex) {
+                    val base = if (entry.customColorHex.isNotBlank()) {
+                        try {
+                            android.graphics.Color.parseColor(entry.customColorHex)
+                        } catch (_: Exception) {
+                            BankHelper.extractVibrantColorFromIcon(appIcon)
+                        }
+                    } else {
+                        BankHelper.extractVibrantColorFromIcon(appIcon)
+                    }
+                    BankHelper.toDarkTileTint(base)
+                }
+
+                OutlinedCard(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(22.dp)
+                                .clip(CircleShape)
+                                .background(Color(resolvedDarkColorInt))
+                                .border(1.dp, Color.Gray, CircleShape)
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                appLabel,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                if (entry.customColorHex.isBlank()) "Цвет: авто из иконки" else "Цвет: свой оттенок",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        IconButton(onClick = { colorEditIndex = index }) {
+                            Icon(Icons.Rounded.Palette, contentDescription = "Цвет плашки")
+                        }
+                        IconButton(onClick = {
+                            val updated = quickApps.toMutableList().apply { removeAt(index) }
+                            quickApps = updated
+                            Prefs.setQuickAccessApps(context, updated)
+                            onSettingsChanged()
+                        }) {
+                            Icon(Icons.Rounded.Delete, contentDescription = "Удалить")
+                        }
+                    }
+                }
+            }
+
+            if (quickApps.size < Prefs.MAX_QUICK_ACCESS) {
+                FilledTonalButton(
+                    onClick = {
+                        allApps = BankHelper.findAllLaunchableApps(context)
+                        showQuickAppPicker = true
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Добавить приложение (${quickApps.size}/${Prefs.MAX_QUICK_ACCESS})")
                 }
             }
 
@@ -924,6 +1035,138 @@ fun SettingsBottomSheet(
                     allApps = BankHelper.findAllLaunchableApps(context)
                 }) {
                     Text("Обновить")
+                }
+            }
+        )
+    }
+
+    if (showQuickAppPicker) {
+        var searchQuery by remember { mutableStateOf("") }
+        val existingPkgs = quickApps.map { it.packageName }.toSet()
+        val filteredApps = remember(allApps, searchQuery, existingPkgs) {
+            allApps.filter { item ->
+                item.packageName !in existingPkgs && (
+                    searchQuery.isBlank() ||
+                        item.label.contains(searchQuery, ignoreCase = true) ||
+                        item.packageName.contains(searchQuery, ignoreCase = true)
+                    )
+            }
+        }
+
+        AlertDialog(
+            onDismissRequest = { showQuickAppPicker = false },
+            title = { Text("Добавить в «Быстрый доступ»") },
+            text = {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        label = { Text("Поиск приложения") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 320.dp)
+                            .verticalScroll(rememberScrollState())
+                    ) {
+                        if (filteredApps.isEmpty()) {
+                            Text(
+                                "Ничего не найдено.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.padding(8.dp)
+                            )
+                        } else {
+                            filteredApps.forEach { item ->
+                                TextButton(
+                                    onClick = {
+                                        if (quickApps.size < Prefs.MAX_QUICK_ACCESS) {
+                                            val updated = quickApps + Prefs.QuickAppEntry(
+                                                packageName = item.packageName,
+                                                customColorHex = ""
+                                            )
+                                            quickApps = updated
+                                            Prefs.setQuickAccessApps(context, updated)
+                                            onSettingsChanged()
+                                        }
+                                        showQuickAppPicker = false
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(modifier = Modifier.fillMaxWidth()) {
+                                        Text(item.label, fontWeight = FontWeight.SemiBold)
+                                        Text(
+                                            item.packageName,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showQuickAppPicker = false }) {
+                    Text("Закрыть")
+                }
+            }
+        )
+    }
+
+    if (colorEditIndex in quickApps.indices) {
+        val targetEntry = quickApps[colorEditIndex]
+        AlertDialog(
+            onDismissRequest = { colorEditIndex = -1 },
+            title = { Text("Цвет плашки (слегка чёрный)") },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    quickColorPresets.forEach { (hex, label) ->
+                        val previewColor = if (hex.isBlank()) {
+                            val (_, ic) = BankHelper.getAppLabelAndIcon(context, targetEntry.packageName)
+                            Color(BankHelper.toDarkTileTint(BankHelper.extractVibrantColorFromIcon(ic)))
+                        } else {
+                            Color(BankHelper.toDarkTileTint(android.graphics.Color.parseColor(hex)))
+                        }
+                        TextButton(
+                            onClick = {
+                                val updated = quickApps.toMutableList()
+                                updated[colorEditIndex] = targetEntry.copy(customColorHex = hex)
+                                quickApps = updated
+                                Prefs.setQuickAccessApps(context, updated)
+                                colorEditIndex = -1
+                                onSettingsChanged()
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(18.dp)
+                                        .clip(CircleShape)
+                                        .background(previewColor)
+                                        .border(1.dp, Color.Gray, CircleShape)
+                                )
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Text(label)
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { colorEditIndex = -1 }) {
+                    Text("Закрыть")
                 }
             }
         )

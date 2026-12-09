@@ -1,6 +1,8 @@
 package com.poco.c85island
 
 import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
 
 object Prefs {
     private const val PREF_NAME = "c85_island_prefs"
@@ -8,6 +10,12 @@ object Prefs {
     const val MODE_RAM = "RAM"
     const val MODE_STORAGE = "STORAGE"
     const val MODE_BOTH = "BOTH"
+    const val MAX_QUICK_ACCESS = 3
+
+    data class QuickAppEntry(
+        val packageName: String,
+        val customColorHex: String = ""
+    )
 
     private fun prefs(context: Context) =
         context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
@@ -96,8 +104,48 @@ object Prefs {
         prefs(context).edit().putString("bank_package", pkg).apply()
     }
 
+    fun getShowQuickAccess(context: Context): Boolean =
+        prefs(context).getBoolean("show_quick_access", true)
+
+    fun setShowQuickAccess(context: Context, value: Boolean) {
+        prefs(context).edit().putBoolean("show_quick_access", value).apply()
+    }
+
+    fun getQuickAccessApps(context: Context): List<QuickAppEntry> {
+        val raw = prefs(context).getString("quick_access_apps", "[]") ?: "[]"
+        val out = mutableListOf<QuickAppEntry>()
+        try {
+            val arr = JSONArray(raw)
+            for (i in 0 until minOf(arr.length(), MAX_QUICK_ACCESS)) {
+                val obj = arr.optJSONObject(i) ?: continue
+                val pkg = obj.optString("pkg", "").trim()
+                if (pkg.isNotEmpty()) {
+                    out.add(
+                        QuickAppEntry(
+                            packageName = pkg,
+                            customColorHex = obj.optString("color", "").trim()
+                        )
+                    )
+                }
+            }
+        } catch (_: Exception) {}
+        return out
+    }
+
+    fun setQuickAccessApps(context: Context, items: List<QuickAppEntry>) {
+        val arr = JSONArray()
+        items.take(MAX_QUICK_ACCESS).forEach { item ->
+            val obj = JSONObject().apply {
+                put("pkg", item.packageName)
+                put("color", item.customColorHex)
+            }
+            arr.put(obj)
+        }
+        prefs(context).edit().putString("quick_access_apps", arr.toString()).apply()
+    }
+
     fun getIslandAlphaPercent(context: Context): Int =
-        prefs(context).getInt("island_alpha_percent", 90)
+        prefs(context).getInt("island_alpha_percent", 78)
 
     fun setIslandAlphaPercent(context: Context, value: Int) {
         prefs(context).edit().putInt("island_alpha_percent", value.coerceIn(15, 100)).apply()
@@ -173,8 +221,9 @@ object Prefs {
             .putBoolean("show_torch_btn", true)
             .putBoolean("show_vpn_btn", true)
             .putBoolean("show_bank_btn", true)
+            .putBoolean("show_quick_access", true)
             .putBoolean("bank_multi_mode", false)
-            .putInt("island_alpha_percent", 90)
+            .putInt("island_alpha_percent", 78)
             .putString("island_tint_hex", "#000000")
             .putBoolean("top_fade_transparent", true)
             .putString("memory_mode", MODE_RAM)
